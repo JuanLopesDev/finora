@@ -1,0 +1,47 @@
+# Progresso e limites de entrega
+
+## Gate atual
+
+**Aguardando configuração real do Supabase para validar a etapa de autenticação/onboarding.** Não foram fornecidos URL do projeto, chave publishable ou DATABASE_URL. O núcleo e a interface avançaram além dessa etapa usando PostgreSQL isolado para testes. Não se considera o produto inteiro concluído.
+
+## Matriz por etapa
+
+| Etapa                               | Resultado atual                                                                                                                      | Falta                                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Inspeção e arquitetura           | Concluída; protótipo anterior preservado                                                                                             | —                                                                                                                                                                |
+| 2. Fundação e banco                 | Next/React strict, Tailwind, componentes, migrations e integridade verificadas em PostgreSQL                                         | Aplicar no Supabase real                                                                                                                                         |
+| 3. Autenticação e onboarding        | Clientes oficiais SSR, proxy, login/cadastro/recuperação, callback e proteção implementados; primeira conta pelo dashboard           | Validar e-mail/callback/recuperação e duas contas reais; edição de perfil, preferências persistidas, exclusão de conta                                           |
+| 4. Ledger e movimentações           | Partidas, saldos, entradas/saídas, transferências, previsões, liquidação, estornos, idempotência, concorrência e isolamento testados | Edição de rascunho/estorno e substituição em fluxo único, ajustes negativos pela UI, comprovantes, tags, categoria customizada, edição/arquivo de contas pela UI |
+| 5. Dashboard                        | Interface funcional conectada à API; modo demo explícito separado                                                                    | Contas selecionáveis no dashboard, fluxos de caixa completos, escala/paginação de consultas no servidor                                                          |
+| 6. Cartões                          | Limite, parcelas, faturas e alocação de pagamento total/parcial testados                                                             | Edição do ciclo, crédito a favor e estorno de compra já paga sem reverter pagamentos; alertas                                                                    |
+| 7. Planejamento                     | Orçamentos e metas/contribuições/retiradas versionadas com persistência                                                              | Comparações históricas, recorrências e assinaturas; executor persistente de agendamentos                                                                         |
+| 8. Calendário/relatórios/importação | Agenda em lista, relatório por categoria, exportação CSV e JSON do núcleo                                                            | Calendário mensal, relatórios de caixa e evolução, importação CSV/OFX/XLSX com prévia, XLSX/PDF, insights comparativos                                           |
+| 9. PWA/offline                      | Manifest, ícones, Serwist, offline fallback, Dexie, fila com idempotência/conflitos e limpeza por usuário                            | Teste de fluxo autenticado offline com Supabase; bootstrap offline autenticado; editor de conflitos; aviso de atualização                                        |
+| 10. Notificações/observabilidade    | Erros compreensíveis e estado de conexão/pendências                                                                                  | Central de notificações, preferências, Web Push, e-mail transacional próprio, observabilidade e adapters                                                         |
+| 11. Revisão                         | Testes de núcleo/banco/offline e interface em Chromium desktop/mobile; build e TypeScript                                            | Revisão externa, iPhone real, acessibilidade completa, teste de carga e autenticação real                                                                        |
+
+## Verificações
+
+Verificações realizadas nesta entrega:
+
+- `pnpm lint`: passou sem erros ou avisos
+- `pnpm typecheck`: passou
+- `pnpm test`: **39 testes aprovados** (24 domínio, 12 PostgreSQL real e 3 sincronização offline)
+- `pnpm test:e2e`: **6 testes aprovados**, em Chromium desktop e emulação mobile
+- `pnpm build`: passou, incluindo compilação do worker Serwist
+- Inspeção visual de dashboard desktop e mobile realizada; sidebar e seletor de período ajustados
+- Duas capturas demonstrativas incluídas no ZIP em `preview/`
+
+O Chromium padrão não pôde ser baixado por bloqueio de rede. Os testes foram executados com Chromium 158 do pacote de desenvolvimento Sparticuz, em ambiente Linux. Não houve teste em iPhone físico nem em Safari/WebKit. Os testes E2E atuais cobrem demonstração, navegação, privacidade, modal, configuração ausente e bloqueio de API. Não cobrem cadastro real, login real ou toda a lista de aceite do prompt.
+
+`/demo` contém dados fictícios de leitura. `/` nunca os usa como substituto do banco. A API real depende do Supabase e PostgreSQL configurados.
+
+## Próximos passos técnicos após configurar o ambiente
+
+1. Validar cadastro, confirmação, recuperação e persistência com dois usuários no Supabase.
+2. Adicionar E2E autenticado para contas, ledger, cartão/fatura, metas e fila offline.
+3. Concluir edição de recursos, categorias e comprovantes privados.
+4. Recorrências persistentes e jobs idempotentes, com vencimentos civis.
+5. Importação em lote com preview, deduplicação por identificadores e retomada segura.
+6. Relatórios completos, calendário mensal e exportações XLSX/PDF.
+7. Notificações, perfil, retenção/exclusão, revisão de segurança e validação em iPhone real.

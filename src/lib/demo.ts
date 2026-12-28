@@ -10,6 +10,7 @@ export function demoSnapshot(): Snapshot {
         type: "digital",
         balance: "4672.40",
         archived: false,
+        version: 1,
       },
       {
         id: "demo-savings",
@@ -17,6 +18,7 @@ export function demoSnapshot(): Snapshot {
         type: "savings",
         balance: "8300.00",
         archived: false,
+        version: 1,
       },
     ],
     cards: [

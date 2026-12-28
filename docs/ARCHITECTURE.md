@@ -38,3 +38,9 @@ Serwist com Webpack quando integrado; nunca cachear indiscriminadamente HTML/API
 - https://serwist.pages.dev/docs/next/getting-started
 
 As versões exatas instaladas ficam em package.json e pnpm-lock.yaml. Não depender de documentação genérica quando os tipos instalados indicarem uma API diferente.
+
+## Atualização: edição de contas e formato brasileiro
+
+Contas possuem versão otimista. Edição e arquivamento usam o mesmo lock por proprietário das movimentações financeiras e validam a versão recebida. `account_changes` registra os valores anteriores. A operação só modifica identificação/tipo, nunca saldo ou ledger. Arquivamento é permitido apenas com saldo zero e sem previsões pendentes de origem ou destino.
+
+Apenas a fronteira de apresentação aceita formato brasileiro. `parseMoneyInput` normaliza strings sem Number, rejeitando formatos ambíguos ou casas além das duas suportadas. A API conserva formato decimal canônico. Ajustes aceitam valor assinado e usam contrapartida própria, sem receita/despesa.

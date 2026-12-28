@@ -10,16 +10,19 @@ import {
   type Snapshot,
 } from "@/modules/finance/domain/contracts";
 import { today } from "@/modules/finance/domain/dates";
+import { parseMoneyInput } from "@/modules/finance/domain/money";
 export function CommandDialog({
   action,
   data,
   onClose,
   onSave,
+  initial,
 }: {
   action: Command["action"];
   data: Snapshot;
   onClose: () => void;
   onSave: (command: Command) => Promise<void>;
+  initial?: Record<string, string>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const {
@@ -40,6 +43,7 @@ export function CommandDialog({
       installments: "1",
       closingDay: "20",
       dueDay: "28",
+      ...initial,
     },
   });
   const kind = watch("kind");
@@ -54,6 +58,16 @@ export function CommandDialog({
       idempotencyKey: crypto.randomUUID(),
       ...values,
     };
+    try {
+      for (const key of ["amount", "opening", "limit", "target"]) {
+        if (typeof raw[key] === "string") raw[key] = parseMoneyInput(raw[key]);
+      }
+    } catch (error) {
+      setError("root", {
+        message: error instanceof Error ? error.message : "Valor inválido.",
+      });
+      return;
+    }
     for (const key of ["installments", "closingDay", "dueDay", "version"])
       if (key in raw) raw[key] = Number(raw[key]);
     for (const key of [
@@ -121,6 +135,7 @@ export function CommandDialog({
     reverse: "Estornar",
     state: "Atualizar estado",
     archive: "Arquivar conta",
+    editAccount: "Editar conta",
   };
   return (
     <dialog ref={dialog} onCancel={onClose} className="command-dialog">
@@ -149,15 +164,20 @@ export function CommandDialog({
                 <option value="transfer">Transferência</option>
                 <option value="card_purchase">Compra no cartão</option>
                 <option value="card_payment">Pagamento de fatura</option>
-                <option value="adjustment">Ajuste positivo de saldo</option>
+                <option value="adjustment">Ajuste de saldo</option>
               </select>
             </label>
             {input("Descrição", "description", "text", { maxLength: 120 })}
             {input("Valor (R$)", "amount", "text", {
               inputMode: "decimal",
-              placeholder: "0.00",
-              pattern: "[0-9]+([.][0-9]{1,2})?",
+              placeholder: "0,00",
             })}
+            {kind === "adjustment" && (
+              <p className="muted">
+                Use um valor negativo para reduzir o saldo. Este ajuste não
+                conta como receita ou despesa.
+              </p>
+            )}
             {kind !== "card_purchase" &&
               select(
                 "Conta",
@@ -203,12 +223,12 @@ export function CommandDialog({
             })}
           </>
         )}
-        {action === "account" && (
+        {(action === "account" || action === "editAccount") && (
           <>
             {input("Nome", "name")}
             <label>
               Tipo
-              <select {...register("type")}>
+              <select aria-label="Tipo de conta" {...register("type")}>
                 <option value="digital">Conta digital</option>
                 <option value="checking">Conta corrente</option>
                 <option value="savings">Poupança</option>
@@ -216,10 +236,20 @@ export function CommandDialog({
                 <option value="investment">Investimento manual</option>
               </select>
             </label>
-            {input("Saldo inicial (R$)", "opening", "text", {
-              inputMode: "decimal",
-            })}
-            {input("Data do saldo inicial", "date", "date")}
+            {action === "account" && (
+              <>
+                {input("Saldo inicial (R$)", "opening", "text", {
+                  inputMode: "decimal",
+                })}
+                {input("Data do saldo inicial", "date", "date")}
+              </>
+            )}
+            {action === "editAccount" && (
+              <p className="muted">
+                O saldo e o histórico financeiro são preservados. Para corrigir
+                o saldo, registre um ajuste.
+              </p>
+            )}
           </>
         )}
         {action === "card" && (

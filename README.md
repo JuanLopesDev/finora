@@ -4,7 +4,7 @@ PWA de finanças pessoais em português do Brasil. Este repositório entrega uma
 
 ## Abrir no Codex e executar
 
-1. Extraia o ZIP e abra a pasta `finora-app` no Codex ou VS Code.
+1. Clone `https://github.com/JuanLopesDev/finora.git` e abra a pasta `finora` no Codex ou VS Code. Se estiver usando o ZIP original, abra a pasta `finora-app`.
 2. Instale Node.js 24 e o pnpm 11.25.0 (`corepack enable`, depois `corepack prepare pnpm@11.25.0 --activate`).
 3. Execute `pnpm install --frozen-lockfile` e `pnpm dev`.
 4. Abra http://localhost:3000. Sem credenciais, aparece o estado de configuração, sem gravações simuladas.
@@ -46,9 +46,9 @@ Habilite confirmação por e-mail. Configure SMTP para entrega confiável em pro
 - Interface responsiva, sidebar desktop e navegação inferior mobile
 - Dashboard com saldo atual, receitas, consumo, resultado, gráfico, orçamento e metas
 - Filtro mensal, privacidade de valores e alternância de tema durante a sessão
-- Cadastro de conta e saldo inicial; contas digitais, corrente, poupança, dinheiro e patrimônio manual
-- Receitas, despesas, transferências, ajustes positivos, previsões e pendências
-- Liquidação de previsões; cancelamento disponível pelo caso de uso `state`
+- Cadastro, edição e arquivamento de contas, com versões e histórico de alterações; saldo inicial; contas digitais, corrente, poupança, dinheiro e patrimônio manual
+- Receitas, despesas, transferências, ajustes positivos e negativos, previsões e pendências
+- Liquidação e cancelamento de previsões pela interface
 - Estorno rastreável de lançamentos efetivados
 - Busca, filtro de tipo/conta, ordenação por data e paginação na interface
 - Cartões, compras parceladas, limite comprometido e faturas futuras
@@ -140,7 +140,7 @@ Foram executados testes do domínio/ledger, concorrência, idempotência, isolam
 
 ## Deploy na Vercel
 
-1. Envie este diretório a um repositório seu. Nenhum repositório remoto foi criado automaticamente.
+1. O código está no repositório privado `JuanLopesDev/finora`. Use esse repositório na importação.
 2. Importe o projeto na Vercel com Node.js 24 e pnpm. `vercel.json` já define instalação e build.
 3. Configure as três variáveis no ambiente de destino, aplique migrations e confira Redirect URLs no Supabase.
 4. Faça login com duas contas distintas; valide que dados de uma não aparecem na outra; valide os fluxos completos antes de liberar acesso.
@@ -161,3 +161,11 @@ Supabase (PostgreSQL/Auth e e-mails) e Vercel são necessários no deploy propos
 ## Continuidade no Codex
 
 Leia `AGENTS.md`, `docs/ARCHITECTURE.md` e `docs/PROGRESS.md` antes de continuar. Primeiro configure e verifique o Supabase em ambiente de teste. Depois siga a matriz de recursos pendentes. Não substitua persistência real por localStorage e não marque o produto inteiro como finalizado com base no modo de demonstração.
+
+## Atualização: gestão de contas e valores brasileiros
+
+Os formulários aceitam `1.234,56`, `1234,56`, `1234.56` e o prefixo `R$`. A normalização acontece na interface; a API continua exigindo string decimal canônica. Formatos ambíguos como `1,234` são rejeitados. Ajustes aceitam sinal negativo, sem gerar renda ou despesa.
+
+Em Minhas contas, use **Editar conta** para nome/tipo e **Arquivar** para remover uma conta do uso diário preservando o histórico. O servidor só arquiva contas zeradas e sem movimentações previstas/pendentes. Liquide ou cancele as previsões primeiro. Edição e arquivamento validam a versão e registram auditoria em `account_changes`; saldo e ledger não são reescritos.
+
+Aplique a nova migration `0003_account_versions.sql` com o executor de migrations antes de executar esta versão em um banco já configurado. O procedimento é aditivo e mantém dados existentes.

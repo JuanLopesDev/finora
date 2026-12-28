@@ -4,25 +4,43 @@
 
 **Aguardando configuração real do Supabase para validar a etapa de autenticação/onboarding.** Não foram fornecidos URL do projeto, chave publishable ou DATABASE_URL. O núcleo e a interface avançaram além dessa etapa usando PostgreSQL isolado para testes. Não se considera o produto inteiro concluído.
 
+## Atualização após criação do repositório
+
+- Repositório privado `JuanLopesDev/finora` criado; CI da versão inicial aprovada no GitHub
+- Edição de nome/tipo e arquivamento de contas pela interface, com versão e auditoria
+- Arquivamento exige saldo zero e ausência de previsões pendentes; histórico preservado
+- Cancelamento de previsões disponível na interface
+- Valores brasileiros com vírgula/milhar normalizados antes da API
+- Ajustes de saldo negativos implementados e testados, sem alterar receita/despesa
+- Migration aditiva `0003_account_versions.sql` obrigatória para atualizar bancos existentes
+- Supabase: conexão sugerida, **ainda não confirmada**; sem projeto real nem deploy configurados
+
+Verificações desta atualização:
+
+- Lint, checagem de tipos e build aprovados
+- 55 testes de domínio/PostgreSQL/offline aprovados (37 domínio, 15 integração, 3 offline)
+- Os 8 cenários desktop/mobile foram verificados: os 6 existentes passaram, e os 2 novos testes passaram após correção dos seletores de acessibilidade
+- O teste financeiro autenticado na interface continua dependente da configuração real do Supabase
+
 ## Matriz por etapa
 
-| Etapa                               | Resultado atual                                                                                                                      | Falta                                                                                                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Inspeção e arquitetura           | Concluída; protótipo anterior preservado                                                                                             | —                                                                                                                                                                |
-| 2. Fundação e banco                 | Next/React strict, Tailwind, componentes, migrations e integridade verificadas em PostgreSQL                                         | Aplicar no Supabase real                                                                                                                                         |
-| 3. Autenticação e onboarding        | Clientes oficiais SSR, proxy, login/cadastro/recuperação, callback e proteção implementados; primeira conta pelo dashboard           | Validar e-mail/callback/recuperação e duas contas reais; edição de perfil, preferências persistidas, exclusão de conta                                           |
-| 4. Ledger e movimentações           | Partidas, saldos, entradas/saídas, transferências, previsões, liquidação, estornos, idempotência, concorrência e isolamento testados | Edição de rascunho/estorno e substituição em fluxo único, ajustes negativos pela UI, comprovantes, tags, categoria customizada, edição/arquivo de contas pela UI |
-| 5. Dashboard                        | Interface funcional conectada à API; modo demo explícito separado                                                                    | Contas selecionáveis no dashboard, fluxos de caixa completos, escala/paginação de consultas no servidor                                                          |
-| 6. Cartões                          | Limite, parcelas, faturas e alocação de pagamento total/parcial testados                                                             | Edição do ciclo, crédito a favor e estorno de compra já paga sem reverter pagamentos; alertas                                                                    |
-| 7. Planejamento                     | Orçamentos e metas/contribuições/retiradas versionadas com persistência                                                              | Comparações históricas, recorrências e assinaturas; executor persistente de agendamentos                                                                         |
-| 8. Calendário/relatórios/importação | Agenda em lista, relatório por categoria, exportação CSV e JSON do núcleo                                                            | Calendário mensal, relatórios de caixa e evolução, importação CSV/OFX/XLSX com prévia, XLSX/PDF, insights comparativos                                           |
-| 9. PWA/offline                      | Manifest, ícones, Serwist, offline fallback, Dexie, fila com idempotência/conflitos e limpeza por usuário                            | Teste de fluxo autenticado offline com Supabase; bootstrap offline autenticado; editor de conflitos; aviso de atualização                                        |
-| 10. Notificações/observabilidade    | Erros compreensíveis e estado de conexão/pendências                                                                                  | Central de notificações, preferências, Web Push, e-mail transacional próprio, observabilidade e adapters                                                         |
-| 11. Revisão                         | Testes de núcleo/banco/offline e interface em Chromium desktop/mobile; build e TypeScript                                            | Revisão externa, iPhone real, acessibilidade completa, teste de carga e autenticação real                                                                        |
+| Etapa                               | Resultado atual                                                                                                                      | Falta                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| 1. Inspeção e arquitetura           | Concluída; protótipo anterior preservado                                                                                             | —                                                                                                                         |
+| 2. Fundação e banco                 | Next/React strict, Tailwind, componentes, migrations e integridade verificadas em PostgreSQL                                         | Aplicar no Supabase real                                                                                                  |
+| 3. Autenticação e onboarding        | Clientes oficiais SSR, proxy, login/cadastro/recuperação, callback e proteção implementados; primeira conta pelo dashboard           | Validar e-mail/callback/recuperação e duas contas reais; edição de perfil, preferências persistidas, exclusão de conta    |
+| 4. Ledger e movimentações           | Partidas, saldos, entradas/saídas, transferências, previsões, liquidação, estornos, idempotência, concorrência e isolamento testados | Edição de rascunho/estorno e substituição em fluxo único, comprovantes, tags, categoria customizada                       |
+| 5. Dashboard                        | Interface funcional conectada à API; modo demo explícito separado                                                                    | Contas selecionáveis no dashboard, fluxos de caixa completos, escala/paginação de consultas no servidor                   |
+| 6. Cartões                          | Limite, parcelas, faturas e alocação de pagamento total/parcial testados                                                             | Edição do ciclo, crédito a favor e estorno de compra já paga sem reverter pagamentos; alertas                             |
+| 7. Planejamento                     | Orçamentos e metas/contribuições/retiradas versionadas com persistência                                                              | Comparações históricas, recorrências e assinaturas; executor persistente de agendamentos                                  |
+| 8. Calendário/relatórios/importação | Agenda em lista, relatório por categoria, exportação CSV e JSON do núcleo                                                            | Calendário mensal, relatórios de caixa e evolução, importação CSV/OFX/XLSX com prévia, XLSX/PDF, insights comparativos    |
+| 9. PWA/offline                      | Manifest, ícones, Serwist, offline fallback, Dexie, fila com idempotência/conflitos e limpeza por usuário                            | Teste de fluxo autenticado offline com Supabase; bootstrap offline autenticado; editor de conflitos; aviso de atualização |
+| 10. Notificações/observabilidade    | Erros compreensíveis e estado de conexão/pendências                                                                                  | Central de notificações, preferências, Web Push, e-mail transacional próprio, observabilidade e adapters                  |
+| 11. Revisão                         | Testes de núcleo/banco/offline e interface em Chromium desktop/mobile; build e TypeScript                                            | Revisão externa, iPhone real, acessibilidade completa, teste de carga e autenticação real                                 |
 
-## Verificações
+## Verificações da entrega inicial
 
-Verificações realizadas nesta entrega:
+Histórico da primeira entrega:
 
 - `pnpm lint`: passou sem erros ou avisos
 - `pnpm typecheck`: passou

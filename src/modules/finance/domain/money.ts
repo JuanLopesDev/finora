@@ -1,6 +1,16 @@
 import Decimal from "decimal.js";
 Decimal.set({ precision: 28, rounding: Decimal.ROUND_HALF_UP });
 export { Decimal };
+// A fronteira da interface aceita BRL; domínio e API continuam usando decimais canônicos.
+export function parseMoneyInput(input: string): string {
+  let value = input.trim().replace(/^(-?)\s*R\$\s*/i, "$1");
+  if (value.includes(",")) {
+    if (!/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})$/.test(value))
+      throw new Error("Valor inválido. Use, por exemplo, 1.234,56 ou 1234.56.");
+    value = value.replaceAll(".", "").replace(",", ".");
+  }
+  return money(value);
+}
 export function money(value: string): string {
   if (!/^-?\d{1,15}(\.\d{1,2})?$/.test(value))
     throw new Error("Valor monetário inválido. Use até duas casas decimais.");

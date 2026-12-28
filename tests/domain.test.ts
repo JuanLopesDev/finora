@@ -1,3 +1,4 @@
+import { parseMoneyInput } from "@/modules/finance/domain/money";
 import { describe, it, expect } from "vitest";
 import {
   money,
@@ -141,4 +142,22 @@ it("estorno em outro mês conserva consumo original e registra a devolução no 
   };
   expect(summary(data, "2026-12").expense).toBe("100.00");
   expect(summary(data, "2027-01").expense).toBe("-100.00");
+});
+
+describe("Entrada monetária brasileira", () => {
+  it.each([
+    ["1.234,56", "1234.56"],
+    ["1234,56", "1234.56"],
+    ["1234.56", "1234.56"],
+    ["R$ 12,30", "12.30"],
+    ["-1.234,56", "-1234.56"],
+    ["0,01", "0.01"],
+    ["1000", "1000.00"],
+  ])("normaliza %s sem perda de precisão", (input, expected) =>
+    expect(parseMoneyInput(input)).toBe(expected),
+  );
+  it.each(["1,234", "1.23,45", "1.234.56", "1e3", "Infinity", "1,2,3"])(
+    "rejeita formato ambíguo %s",
+    (input) => expect(() => parseMoneyInput(input)).toThrow(),
+  );
 });

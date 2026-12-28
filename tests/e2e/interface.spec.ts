@@ -65,3 +65,50 @@ test("API não autoriza visitante nem POST de outra origem", async ({
   });
   expect(post.status()).toBe(403);
 });
+test("formulário aceita reais com vírgula e edição carrega a conta correta", async ({
+  page,
+}) => {
+  await page.goto("/demo");
+  const mobile = await page
+    .getByRole("navigation", { name: "Navegação mobile" })
+    .isVisible();
+  if (mobile) {
+    await page
+      .getByRole("navigation", { name: "Navegação mobile" })
+      .getByRole("button", { name: "Mais", exact: true })
+      .click();
+  }
+  await page
+    .getByRole("button", { name: "Minhas contas", exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page
+    .getByRole("button", { name: "Editar conta", exact: true })
+    .first()
+    .click();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(
+    "Conta principal",
+  );
+  await expect(
+    page.getByRole("combobox", { name: "Tipo de conta", exact: true }),
+  ).toHaveValue("digital");
+  await expect(
+    page.getByLabel("Saldo inicial (R$)", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Adicionar conta", exact: true })
+    .click();
+  await page.getByLabel("Nome", { exact: true }).fill("Minha conta");
+  await page.getByLabel("Saldo inicial (R$)", { exact: true }).fill("1.234,56");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Este ambiente é demonstrativo",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});

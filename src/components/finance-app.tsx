@@ -101,6 +101,7 @@ export function FinanceApp({
   const [hidden, setHidden] = useState(false);
   const [dark, setDark] = useState(false);
   const [action, setAction] = useState<Command["action"] | null>(null);
+  const [initialForm, setInitialForm] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [connected, setConnected] = useState(true);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -202,12 +203,13 @@ export function FinanceApp({
     }
     notify("Tudo certo. Seus dados foram salvos.");
   }
-  function open(next: Command["action"]) {
+  function open(next: Command["action"], initial: Record<string, string> = {}) {
     if (mode !== "live") {
       notify(
         "A demonstração usa dados fictícios. Entre em uma conta configurada para salvar.",
       );
     }
+    setInitialForm(initial);
     setAction(next);
   }
   async function logout() {
@@ -332,6 +334,25 @@ export function FinanceApp({
                           : "Pendente"}
               </small>
             </div>
+            {mode === "live" && ["planned", "pending"].includes(e.status) && (
+              <button
+                className="icon-button"
+                aria-label={`Cancelar ${e.description}`}
+                onClick={() => {
+                  if (confirm(`Cancelar a previsão “${e.description}”?`))
+                    void save({
+                      action: "state",
+                      idempotencyKey: crypto.randomUUID(),
+                      eventId: e.id,
+                      version: e.version,
+                      status: "cancelled",
+                      date: today(),
+                    }).catch((error) => notify(error.message));
+                }}
+              >
+                ×
+              </button>
+            )}
             {mode === "live" && ["planned", "pending"].includes(e.status) && (
               <button
                 className="icon-button"
@@ -937,6 +958,11 @@ export function FinanceApp({
                   <article className="panel account-card" key={a.id}>
                     <Wallet size={25} />
                     <h2>{a.name}</h2>
+                    {a.archived && (
+                      <p className="muted">
+                        Conta arquivada · histórico preservado
+                      </p>
+                    )}
                     <p>Saldo atual</p>
                     <strong>{currency(a.balance)}</strong>
                     <Button
@@ -949,6 +975,45 @@ export function FinanceApp({
                     >
                       Consultar movimentações <ChevronRight size={15} />
                     </Button>
+                    {!a.archived && (
+                      <div className="account-actions">
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            open("editAccount", {
+                              accountId: a.id,
+                              version: String(a.version),
+                              name: a.name,
+                              type: a.type,
+                            })
+                          }
+                        >
+                          Editar conta
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => {
+                            if (mode !== "live") {
+                              notify("Entre na sua conta para arquivar.");
+                              return;
+                            }
+                            if (
+                              confirm(
+                                `Arquivar “${a.name}”? O histórico será mantido. A conta precisa estar zerada e sem previsões pendentes.`,
+                              )
+                            )
+                              void save({
+                                action: "archive",
+                                idempotencyKey: crypto.randomUUID(),
+                                accountId: a.id,
+                                version: a.version,
+                              }).catch((error) => notify(error.message));
+                          }}
+                        >
+                          Arquivar
+                        </Button>
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>
@@ -1279,6 +1344,7 @@ export function FinanceApp({
           key={action}
           action={action}
           data={data}
+          initial={initialForm}
           onClose={() => setAction(null)}
           onSave={save}
         />

@@ -32,7 +32,7 @@ export const commandSchema = z.discriminatedUnion("action", [
       "card_payment",
     ]),
     description: z.string().trim().min(1).max(120),
-    amount: amountSchema,
+    amount: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/),
     accountId: z.uuid().optional(),
     destinationId: z.uuid().optional(),
     cardId: z.uuid().optional(),
@@ -52,9 +52,18 @@ export const commandSchema = z.discriminatedUnion("action", [
     date: dateSchema,
   }),
   z.object({
+    action: z.literal("editAccount"),
+    idempotencyKey: z.uuid(),
+    accountId: z.uuid(),
+    version: z.number().int().positive(),
+    name: z.string().trim().min(1).max(60),
+    type: z.enum(["checking", "digital", "savings", "cash", "investment"]),
+  }),
+  z.object({
     action: z.literal("archive"),
     idempotencyKey: z.uuid(),
     accountId: z.uuid(),
+    version: z.number().int().positive(),
   }),
   z.object({
     action: z.literal("reverse"),
@@ -100,6 +109,7 @@ export type Account = {
   type: string;
   balance: string;
   archived: boolean;
+  version: number;
 };
 export type FinanceEvent = {
   id: string;

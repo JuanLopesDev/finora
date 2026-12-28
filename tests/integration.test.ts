@@ -331,3 +331,99 @@ it("banco rejeita evento liquidado sem partidas", async () => {
     sql`insert into events(user_id,kind,description,amount,occurrence,status) values(${user},'expense','Sem partidas',1,'2026-12-01','settled')`,
   ).rejects.toThrow();
 });
+it("edita nome e tipo sem alterar saldo, exige versão atual e isola o proprietário", async () => {
+  const a = await account("Nome antigo");
+  const cmd = {
+    action: "editAccount",
+    idempotencyKey: key(),
+    accountId: a,
+    version: 1,
+    name: "Conta renomeada",
+    type: "checking",
+  };
+  await executeCommand(user, cmd);
+  const row = (await getSnapshot(user)).accounts.find((x) => x.id === a)!;
+  expect(row.name).toBe("Conta renomeada");
+  expect(row.type).toBe("checking");
+  expect(row.balance).toBe("1000.00");
+  expect(row.version).toBe(2);
+  await expect(
+    executeCommand(user, { ...cmd, idempotencyKey: key() }),
+  ).rejects.toBeInstanceOf(ConflictError);
+  await expect(
+    executeCommand(other, { ...cmd, idempotencyKey: key(), version: 2 }),
+  ).rejects.toThrow("Conta não encontrada");
+  expect(
+    await sql`select * from account_changes where user_id=${user} and account_id=${a}`,
+  ).toHaveLength(1);
+});
+it("arquiva somente conta zerada e sem previsões e preserva histórico", async () => {
+  const a = await account("Conta encerrada", "0.00");
+  const draft = await executeCommand(
+    user,
+    transaction({ accountId: a, status: "planned" }),
+  );
+  await expect(
+    executeCommand(user, {
+      action: "archive",
+      idempotencyKey: key(),
+      accountId: a,
+      version: 1,
+    }),
+  ).rejects.toThrow("previsões");
+  await executeCommand(user, {
+    action: "state",
+    idempotencyKey: key(),
+    eventId: draft.id,
+    version: 1,
+    status: "cancelled",
+    date: "2026-12-10",
+  });
+  await executeCommand(user, {
+    action: "archive",
+    idempotencyKey: key(),
+    accountId: a,
+    version: 1,
+  });
+  const snapshot = await getSnapshot(user);
+  expect(snapshot.accounts.find((x) => x.id === a)?.archived).toBe(true);
+  expect(snapshot.events.some((e) => e.id === draft.id)).toBe(true);
+  await expect(
+    executeCommand(user, transaction({ accountId: a })),
+  ).rejects.toThrow("arquivada");
+  const nonzero = await account();
+  await expect(
+    executeCommand(user, {
+      action: "archive",
+      idempotencyKey: key(),
+      accountId: nonzero,
+      version: 1,
+    }),
+  ).rejects.toThrow("saldo");
+});
+it("ajuste negativo altera saldo sem virar despesa e estorno reconcilia", async () => {
+  const a = await account();
+  const e = await executeCommand(
+    user,
+    transaction({ kind: "adjustment", amount: "-10.55", accountId: a }),
+  );
+  expect(
+    (await getSnapshot(user)).accounts.find((x) => x.id === a)?.balance,
+  ).toBe("989.45");
+  await executeCommand(user, {
+    action: "reverse",
+    idempotencyKey: key(),
+    eventId: e.id,
+    version: 1,
+    date: "2026-12-11",
+  });
+  expect(
+    (await getSnapshot(user)).accounts.find((x) => x.id === a)?.balance,
+  ).toBe("1000.00");
+  await expect(
+    executeCommand(
+      user,
+      transaction({ kind: "expense", amount: "-10.00", accountId: a }),
+    ),
+  ).rejects.toThrow();
+});

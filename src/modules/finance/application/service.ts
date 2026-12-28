@@ -101,7 +101,10 @@ export async function executeCommand(userId: string, raw: unknown) {
       }
       case "transaction": {
         const c = command;
-        positive(c.amount);
+        if (c.kind === "adjustment") {
+          if (new Decimal(money(c.amount)).isZero())
+            throw new Error("O ajuste não pode ser zero.");
+        } else positive(c.amount);
         const isCard = c.kind === "card_purchase" || c.kind === "card_payment";
         if (!["card_purchase"].includes(c.kind))
           await ownedAccount(c.accountId);
@@ -189,17 +192,46 @@ export async function executeCommand(userId: string, raw: unknown) {
         }
         break;
       }
+      case "editAccount":
       case "archive": {
-        await ownedAccount(command.accountId);
-        const [balance] = await tx.execute<{ balance: string }>(
-          sql`select coalesce(sum(amount),0)::text balance from postings where account_id=${command.accountId} and user_id=${userId}`,
+        const [account] = await tx.execute<{
+          name: string;
+          type: string;
+          version: number;
+          archived: boolean;
+        }>(
+          sql`select name,type,version,archived from accounts where id=${command.accountId} and user_id=${userId} for update`,
         );
-        if (!new Decimal(balance.balance).isZero())
-          throw new Error(
-            "Zere ou transfira o saldo antes de arquivar a conta.",
+        if (!account) throw new Error("Conta não encontrada.");
+        if (account.archived || account.version !== command.version)
+          throw new ConflictError(
+            "A conta foi alterada em outro dispositivo. Atualize os dados e revise a operação.",
           );
+        if (command.action === "archive") {
+          const [planned] = await tx.execute<{ n: number }>(
+            sql`select count(*)::int n from events where user_id=${userId} and status in ('planned','pending') and (account_id=${command.accountId} or destination_id=${command.accountId})`,
+          );
+          if (planned.n > 0)
+            throw new Error(
+              "Liquide ou cancele as previsões desta conta antes de arquivar.",
+            );
+          const [balance] = await tx.execute<{ balance: string }>(
+            sql`select coalesce(sum(amount),0)::text balance from postings where account_id=${command.accountId} and user_id=${userId}`,
+          );
+          if (!new Decimal(balance.balance).isZero())
+            throw new Error(
+              "Zere ou transfira o saldo antes de arquivar a conta.",
+            );
+          await tx.execute(
+            sql`update accounts set archived=true,version=version+1 where id=${command.accountId} and user_id=${userId}`,
+          );
+        } else {
+          await tx.execute(
+            sql`update accounts set name=${command.name},type=${command.type},version=version+1 where id=${command.accountId} and user_id=${userId}`,
+          );
+        }
         await tx.execute(
-          sql`update accounts set archived=true where id=${command.accountId} and user_id=${userId}`,
+          sql`insert into account_changes(user_id,account_id,operation,previous_name,previous_type,previous_version) values(${userId},${command.accountId},${command.action === "archive" ? "archive" : "edit"},${account.name},${account.type},${account.version})`,
         );
         break;
       }
@@ -347,7 +379,7 @@ export async function getSnapshot(userId: string): Promise<Snapshot> {
   return database().transaction(
     async (tx) => {
       const accounts = await tx.execute<Snapshot["accounts"][number]>(
-        sql`select a.id,a.name,a.type,a.archived,coalesce((select sum(p.amount) from postings p where p.account_id=a.id and p.user_id=${userId}),0)::text balance from accounts a where a.user_id=${userId} order by a.name`,
+        sql`select a.id,a.name,a.type,a.archived,a.version,coalesce((select sum(p.amount) from postings p where p.account_id=a.id and p.user_id=${userId}),0)::text balance from accounts a where a.user_id=${userId} order by a.name`,
       );
       const events = await tx.execute<Snapshot["events"][number]>(
         sql`select id,kind,description,amount::text,account_id as "accountId",card_id as "cardId",category,occurrence::text date,due_date::text as "dueDate",status,version,reversed_by as "reversedBy",notes from events where user_id=${userId} order by occurrence desc,created_at desc`,

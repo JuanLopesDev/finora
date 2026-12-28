@@ -1314,3 +1314,9 @@ td:last-child {
 .chart-table td:nth-child(2) {
   text-align: right;
 }
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

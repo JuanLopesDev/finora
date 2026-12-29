@@ -27,6 +27,16 @@ function failure(error: unknown) {
     !("cause" in error)
   )
     return Response.json({ error: error.message }, { status: 400, headers });
+  // Registre apenas códigos técnicos permitidos; nunca SQL, parâmetros ou mensagens.
+  const codes: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth++) {
+    const entry = current as { code?: unknown; cause?: unknown };
+    if (typeof entry.code === "string" && /^[A-Z0-9_]{2,40}$/.test(entry.code))
+      codes.push(entry.code);
+    current = entry.cause;
+  }
+  console.error("FINORA_API_FAILURE", { codes });
   return Response.json(
     {
       error:

@@ -44,3 +44,7 @@ As versões exatas instaladas ficam em package.json e pnpm-lock.yaml. Não depen
 Contas possuem versão otimista. Edição e arquivamento usam o mesmo lock por proprietário das movimentações financeiras e validam a versão recebida. `account_changes` registra os valores anteriores. A operação só modifica identificação/tipo, nunca saldo ou ledger. Arquivamento é permitido apenas com saldo zero e sem previsões pendentes de origem ou destino.
 
 Apenas a fronteira de apresentação aceita formato brasileiro. `parseMoneyInput` normaliza strings sem Number, rejeitando formatos ambíguos ou casas além das duas suportadas. A API conserva formato decimal canônico. Ajustes aceitam valor assinado e usam contrapartida própria, sem receita/despesa.
+
+## Perfil e arquivos privados
+
+Módulo de perfil independente do ledger. Nome/preferências/ponteiro do avatar em PostgreSQL via Drizzle com propriedade explícita. E-mail e senha permanecem no Supabase Auth. Storage usa JWT do próprio usuário com bucket privado e políticas de caminho por UUID, sem papel administrativo. Servidor reencoda fotos com Sharp. Arquivos têm nomes únicos para evitar cache obsoleto; consistência entre Storage e banco exige compensação e limpeza de órfãos, descrita em PROFILE.md. Pedidos de exclusão são registros auditáveis, não uma promessa de apagamento automático.

@@ -427,3 +427,85 @@ it("ajuste negativo altera saldo sem virar despesa e estorno reconcilia", async 
     ),
   ).rejects.toThrow();
 });
+
+describe("perfis privados e preferências", () => {
+  it("persiste alterações por proprietário sem aceitar user_id do cliente", async () => {
+    const {
+      ensureProfile,
+      patchProfile,
+      readProfile,
+      setAvatar,
+      requestDeletion,
+    } = await import("@/modules/profile/service");
+    await ensureProfile(user, "Juan Lopes");
+    await ensureProfile(other, "Outra pessoa");
+    await patchProfile(user, {
+      name: "Juan Silva",
+      theme: "dark",
+      syncNotices: false,
+    });
+    expect(await readProfile(user)).toMatchObject({
+      name: "Juan Silva",
+      theme: "dark",
+      syncNotices: false,
+    });
+    expect(await readProfile(other)).toMatchObject({
+      name: "Outra pessoa",
+      theme: "system",
+      syncNotices: true,
+    });
+    await expect(
+      patchProfile(user, { user_id: other, name: "Ataque" }),
+    ).rejects.toThrow();
+    await expect(setAvatar(user, other + "/avatar.webp")).rejects.toThrow();
+    await setAvatar(user, user + "/avatar.webp");
+    expect((await readProfile(other)).avatarPath).toBeNull();
+    expect((await readProfile(user)).avatarPath).toBe(user + "/avatar.webp");
+    await setAvatar(user, null);
+    await expect(requestDeletion(user, "sim")).rejects.toThrow();
+    await requestDeletion(user, "EXCLUIR MINHA CONTA");
+    const first = (await readProfile(user)).deletionRequestedAt;
+    await requestDeletion(user, "EXCLUIR MINHA CONTA");
+    expect((await readProfile(user)).deletionRequestedAt).toBe(first);
+    expect((await readProfile(other)).deletionRequestedAt).toBeNull();
+    const rls =
+      await sql`select relrowsecurity from pg_class where relname in ('profiles','account_deletion_requests','profile_security_attempts')`;
+    expect(rls).toHaveLength(3);
+    expect(rls.every((r) => r.relrowsecurity)).toBe(true);
+  });
+});
+
+describe("políticas de fotos privadas", () => {
+  it("impede leitura, upload e remoção de arquivos de outro proprietário", async () => {
+    await sql.unsafe(`CREATE ROLE authenticated NOLOGIN; CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ CREATE TABLE storage.objects(id uuid DEFAULT gen_random_uuid(),bucket_id text,name text);
+ ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+ CREATE FUNCTION storage.foldername(text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT (string_to_array($1,'/'))[1:array_length(string_to_array($1,'/'),1)-1] $$;
+ GRANT USAGE ON SCHEMA storage,auth TO authenticated; GRANT SELECT,INSERT,DELETE ON storage.objects TO authenticated;`);
+    await sql.unsafe(await readFile("supabase/avatars.sql", "utf8"));
+    await sql`insert into storage.objects(bucket_id,name) values ('avatars',${user + "/own.webp"}),('avatars',${other + "/private.webp"})`;
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`select set_config('request.jwt.claim.sub',${user},true)`;
+      expect(await tx`select name from storage.objects`).toEqual([
+        { name: user + "/own.webp" },
+      ]);
+      expect(
+        await tx`delete from storage.objects where name=${other + "/private.webp"} returning name`,
+      ).toHaveLength(0);
+      await tx`insert into storage.objects(bucket_id,name) values ('avatars',${user + "/new.webp"})`;
+    });
+    await expect(
+      sql.begin(async (tx) => {
+        await tx.unsafe("SET LOCAL ROLE authenticated");
+        await tx`select set_config('request.jwt.claim.sub',${user},true)`;
+        await tx`insert into storage.objects(bucket_id,name) values ('avatars',${other + "/attack.webp"})`;
+      }),
+    ).rejects.toThrow();
+    const [bucket] =
+      await sql`select public,file_size_limit from storage.buckets where id='avatars'`;
+    expect(bucket.public).toBe(false);
+    expect(Number(bucket.file_size_limit)).toBe(3145728);
+  });
+});

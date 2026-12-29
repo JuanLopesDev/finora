@@ -1320,3 +1320,30 @@ td:last-child {
   gap: 8px;
   margin-top: 12px;
 }
+
+/* Perfil: reaproveita as superfícies e tokens do dashboard. */
+.profile-trigger { display:flex; align-items:center; gap:10px; border:0; background:transparent; color:var(--text); cursor:pointer; min-height:44px; }
+.profile-name {max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.avatar {overflow:hidden;flex-shrink:0;}
+.avatar img {width:100%;height:100%;object-fit:cover;}
+.profile-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;}
+.profile-grid .panel {min-width:0;}
+.profile-heading h1 {font-size:clamp(24px,4vw,32px);margin:8px 0;}
+.profile-grid h2 {font-size:18px;margin:0 0 20px;}
+.profile-grid h2:not(:first-child) {margin-top:28px;}
+.profile-identity {display:flex;gap:16px;align-items:center;margin:20px 0;min-width:0;}
+.profile-avatar {width:72px;height:72px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--green-light);color:var(--green);}
+.profile-email {overflow-wrap:anywhere;}
+.profile-grid form {display:grid;gap:16px;margin-top:24px;}
+.profile-grid label {display:grid;gap:8px;font-weight:500;margin-bottom:16px;}
+.profile-grid input:not([type=checkbox]):not([type=range]),.profile-grid select {width:100%;min-height:44px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;}
+.profile-grid input[type=file] {font-size:13px;}
+.profile-grid .profile-check {display:flex;gap:10px;align-items:center;margin-top:24px;line-height:1.5;}
+.profile-check input {width:20px;height:20px;accent-color:var(--green);flex-shrink:0;}
+.profile-actions {display:flex;gap:10px;flex-wrap:wrap;}
+.profile-feedback {min-height:24px;color:var(--green);margin:16px 0;}
+.crop-editor {margin-top:20px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--soft);}
+.crop-editor canvas {display:block;width:min(100%,240px);height:auto;aspect-ratio:1;border-radius:50%;margin:16px auto;}
+.crop-editor input[type=range] {width:100%;min-height:32px;accent-color:var(--green);}
+.profile-settings button:disabled {opacity:.6;cursor:wait;}
+@media(max-width:760px) {.profile-grid{grid-template-columns:1fr;gap:16px;}.profile-name{display:none;}.profile-grid input{font-size:16px!important;}.profile-grid .panel{padding:20px;}}

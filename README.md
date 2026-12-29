@@ -169,3 +169,7 @@ Os formulários aceitam `1.234,56`, `1234,56`, `1234.56` e o prefixo `R$`. A nor
 Em Minhas contas, use **Editar conta** para nome/tipo e **Arquivar** para remover uma conta do uso diário preservando o histórico. O servidor só arquiva contas zeradas e sem movimentações previstas/pendentes. Liquide ou cancele as previsões primeiro. Edição e arquivamento validam a versão e registram auditoria em `account_changes`; saldo e ledger não são reescritos.
 
 Aplique a nova migration `0003_account_versions.sql` com o executor de migrations antes de executar esta versão em um banco já configurado. O procedimento é aditivo e mantém dados existentes.
+
+## Meu perfil e personalização
+
+Implementado em Configurações / avatar do cabeçalho / Mais: nome, foto com recorte e armazenamento privado, tema claro/escuro/sistema persistido, avisos de sincronização, troca de e-mail e senha com validações, logout e solicitação explícita de exclusão. Aplique `0004_profiles.sql` e `supabase/avatars.sql`. A exclusão registra um pedido; não elimina automaticamente os dados. Veja `docs/PROFILE.md` para autorização, instalação, testes e limitações operacionais.

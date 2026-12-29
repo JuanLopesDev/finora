@@ -47,3 +47,5 @@ next-env.d.ts
 *.tsbuildinfo
 .env*
 !.env.example
+# Fixture de perfil criada apenas pelo executor E2E
+/src/app/profile-test-fixture/

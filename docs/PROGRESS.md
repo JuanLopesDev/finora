@@ -63,3 +63,7 @@ O Chromium padrão não pôde ser baixado por bloqueio de rede. Os testes foram 
 5. Importação em lote com preview, deduplicação por identificadores e retomada segura.
 6. Relatórios completos, calendário mensal e exportações XLSX/PDF.
 7. Notificações, perfil, retenção/exclusão, revisão de segurança e validação em iPhone real.
+
+## Perfil e personalização
+
+Adicionados perfil por proprietário, avatar com recorte e URLs privadas, persistência do tema e avisos de sucesso, edição de e-mail/senha via Supabase e solicitação persistente de exclusão. Fotos não exigem `service_role`. Migração `0004_profiles.sql` e configuração `supabase/avatars.sql` são necessárias. Não há processamento automático da exclusão nem notificações push/e-mail financeiro. Verificações e limites: `docs/PROFILE.md`.

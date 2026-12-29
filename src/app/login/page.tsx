@@ -8,7 +8,11 @@ function LoginForm() {
   const params = useSearchParams();
   const router = useRouter();
   const [mode, setMode] = useState(
-    params.get("mode") === "update" ? "update" : "login",
+    params.get("mode") === "update"
+      ? "update"
+      : params.get("mode") === "reset"
+        ? "reset"
+        : "login",
   );
   const [message, setMessage] = useState(
     params.get("error")
@@ -35,7 +39,10 @@ function LoginForm() {
           ? await client.auth.signUp({
               email,
               password,
-              options: { emailRedirectTo: callback },
+              options: {
+                emailRedirectTo: callback,
+                data: { name: String(data.get("name") ?? "").trim() },
+              },
             })
           : mode === "reset"
             ? await client.auth.resetPasswordForEmail(email, {
@@ -90,6 +97,12 @@ function LoginForm() {
           </div>
         )}
         <form onSubmit={submit}>
+          {mode === "signup" && (
+            <label>
+              Nome
+              <input name="name" required maxLength={80} autoComplete="name" />
+            </label>
+          )}
           {mode !== "update" && (
             <label>
               E-mail

@@ -39,6 +39,9 @@ import {
   ArrowUp,
   ShieldCheck,
 } from "lucide-react";
+import { ProfileSettings } from "./profile-settings";
+import { useProfile } from "./use-profile";
+import { initials } from "@/modules/profile/contracts";
 import { Button } from "./ui/button";
 import { CommandDialog } from "./command-dialog";
 import {
@@ -99,7 +102,15 @@ export function FinanceApp({
   const [view, setView] = useState<View>("home");
   const [month, setMonth] = useState(today().slice(0, 7));
   const [hidden, setHidden] = useState(false);
-  const [dark, setDark] = useState(false);
+  const profile = useProfile(userId, mode === "live");
+  const dark = profile.dark;
+  function toggleTheme() {
+    void profile
+      .patch({ theme: dark ? "light" : "dark" })
+      .catch(() =>
+        setMessage("Não foi possível salvar o tema. Tente novamente."),
+      );
+  }
   const [action, setAction] = useState<Command["action"] | null>(null);
   const [initialForm, setInitialForm] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -157,7 +168,14 @@ export function FinanceApp({
   const data = mode === "demo" ? demo : (query.data ?? emptySnapshot);
   const totals = useMemo(() => summary(data, month), [data, month]);
   const currency = (value: string) => (hidden ? "••••••" : formatBRL(value));
-  const notify = (text: string) => setMessage(text);
+  const notify = (text: string) => {
+    if (
+      text === "Tudo certo. Seus dados foram salvos." &&
+      profile.query.data?.syncNotices === false
+    )
+      return;
+    setMessage(text);
+  };
   async function save(command: Command) {
     if (mode !== "live")
       throw new Error(
@@ -511,13 +529,27 @@ export function FinanceApp({
             <button
               className="icon-button"
               aria-label="Alternar tema"
-              onClick={() => setDark(!dark)}
+              onClick={toggleTheme}
             >
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
-            <span className="avatar" aria-label="Perfil">
-              {(email ?? "Você").slice(0, 1).toUpperCase()}
-            </span>
+            <button
+              className="profile-trigger"
+              aria-label="Abrir meu perfil"
+              onClick={() => setView("more")}
+            >
+              <span className="profile-name">
+                {profile.query.data?.name || email || "Você"}
+              </span>
+              <span className="avatar" aria-hidden="true">
+                {profile.query.data?.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={profile.query.data.avatarUrl} alt="" />
+                ) : (
+                  initials(profile.query.data?.name || email || "Você")
+                )}
+              </span>
+            </button>
           </div>
         </header>
         <main id="content">
@@ -584,48 +616,51 @@ export function FinanceApp({
               ))}
             </section>
           )}
-          <section className="page-heading">
-            <div>
-              <p className="eyebrow">SUAS FINANÇAS, NO SEU RITMO</p>
-              <h1>
-                {view === "home"
-                  ? "Um olhar para suas finanças."
-                  : (sections.find((s) => s.id === view)?.name ?? "Seu espaço")}
-              </h1>
-              <p>
-                {view === "home"
-                  ? "Cada escolha de hoje aproxima você dos seus planos."
-                  : "Organize os detalhes. Enxergue o que importa."}
-              </p>
-            </div>
-            <div className="heading-actions">
-              <label className="month-filter">
-                <span>
-                  {new Intl.DateTimeFormat("pt-BR", {
-                    month: "long",
-                    year: "numeric",
-                    timeZone: "UTC",
-                  }).format(new Date(`${month}-01T12:00:00Z`))}
-                </span>
-                <CalendarDays size={15} />
-                <input
-                  aria-label="Período"
-                  type="month"
-                  value={month}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setMonth(e.target.value);
-                      setPage(1);
-                    }
-                  }}
-                />
-              </label>
-              <Button onClick={() => open("transaction")}>
-                <Plus size={17} />
-                Nova transação
-              </Button>
-            </div>
-          </section>
+          {view !== "more" && (
+            <section className="page-heading">
+              <div>
+                <p className="eyebrow">SUAS FINANÇAS, NO SEU RITMO</p>
+                <h1>
+                  {view === "home"
+                    ? "Um olhar para suas finanças."
+                    : (sections.find((s) => s.id === view)?.name ??
+                      "Seu espaço")}
+                </h1>
+                <p>
+                  {view === "home"
+                    ? "Cada escolha de hoje aproxima você dos seus planos."
+                    : "Organize os detalhes. Enxergue o que importa."}
+                </p>
+              </div>
+              <div className="heading-actions">
+                <label className="month-filter">
+                  <span>
+                    {new Intl.DateTimeFormat("pt-BR", {
+                      month: "long",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    }).format(new Date(`${month}-01T12:00:00Z`))}
+                  </span>
+                  <CalendarDays size={15} />
+                  <input
+                    aria-label="Período"
+                    type="month"
+                    value={month}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setMonth(e.target.value);
+                        setPage(1);
+                      }
+                    }}
+                  />
+                </label>
+                <Button onClick={() => open("transaction")}>
+                  <Plus size={17} />
+                  Nova transação
+                </Button>
+              </div>
+            </section>
+          )}
           {mode === "setup" && (
             <section className="setup-panel">
               <div>
@@ -646,6 +681,7 @@ export function FinanceApp({
             </section>
           )}
           {mode === "live" &&
+            view !== "more" &&
             !query.isLoading &&
             data.accounts.length === 0 && (
               <div className="setup-panel">
@@ -1229,7 +1265,10 @@ export function FinanceApp({
                 ))}
             </section>
           )}
-          {view === "more" && (
+          {view === "more" && mode === "live" && (
+            <ProfileSettings state={profile} email={email} logout={logout} />
+          )}
+          {view === "more" && mode !== "live" && (
             <div className="planning-grid">
               <section className="panel">
                 <PanelTitle
@@ -1237,7 +1276,7 @@ export function FinanceApp({
                   subtitle={email ?? "Ambiente sem conta conectada"}
                 />
                 <div className="settings-menu">
-                  <Button variant="outline" onClick={() => setDark(!dark)}>
+                  <Button variant="outline" onClick={toggleTheme}>
                     <Sun size={16} />
                     Alternar tema
                   </Button>
@@ -1251,12 +1290,7 @@ export function FinanceApp({
                   >
                     Alterar senha
                   </Button>
-                  {mode === "live" && (
-                    <a className="button outline" href="/api/export">
-                      <Download size={16} />
-                      Exportar meus dados
-                    </a>
-                  )}
+
                   <Button variant="outline" onClick={logout}>
                     <LogOut size={16} />
                     Sair

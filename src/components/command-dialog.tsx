@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { X } from "lucide-react";
 import { Button } from "./ui/button";
 import {
@@ -11,6 +11,9 @@ import {
 } from "@/modules/finance/domain/contracts";
 import { today } from "@/modules/finance/domain/dates";
 import { parseMoneyInput } from "@/modules/finance/domain/money";
+import { moneyInputValue } from "@/lib/money-input";
+import { MoneyInput } from "./ui/money-input";
+const moneyFields = ["amount", "opening", "limit", "target"];
 export function CommandDialog({
   action,
   data,
@@ -26,6 +29,7 @@ export function CommandDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const {
+    control,
     register,
     handleSubmit,
     watch,
@@ -38,12 +42,17 @@ export function CommandDialog({
       date: today(),
       status: "settled",
       category: "Alimentação",
-      opening: "0.00",
+      opening: "R$ 0,00",
       month: today().slice(0, 7),
       installments: "1",
       closingDay: "20",
       dueDay: "28",
-      ...initial,
+      ...Object.fromEntries(
+        Object.entries(initial ?? {}).map(([key, value]) => [
+          key,
+          moneyFields.includes(key) ? moneyInputValue(value) : value,
+        ]),
+      ),
     },
   });
   const kind = watch("kind");
@@ -59,7 +68,7 @@ export function CommandDialog({
       ...values,
     };
     try {
-      for (const key of ["amount", "opening", "limit", "target"]) {
+      for (const key of moneyFields) {
         if (typeof raw[key] === "string") raw[key] = parseMoneyInput(raw[key]);
       }
     } catch (error) {
@@ -105,7 +114,16 @@ export function CommandDialog({
   ) => (
     <label>
       {label}
-      <input {...register(name)} type={type} required {...props} />
+      {moneyFields.includes(name) ? (
+        <Controller
+          name={name}
+          control={control}
+          defaultValue=""
+          render={({ field }) => <MoneyInput {...props} {...field} required />}
+        />
+      ) : (
+        <input {...register(name)} type={type} required {...props} />
+      )}
     </label>
   );
   const select = (

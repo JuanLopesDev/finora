@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { brand } from "../../src/lib/brand";
+import { toggleDemoTheme } from "./support/navigation";
 
 test("identidade do Finora no login e no painel, em ambos os temas", async ({
   page,
@@ -26,12 +27,12 @@ test("identidade do Finora no login e no painel, em ambos os temas", async ({
     path: `/tmp/finora-brand-demo-${info.project.name}.png`,
   });
 
-  await page.getByRole("button", { name: "Alternar tema" }).click();
+  await toggleDemoTheme(page);
   await expect(logo).toHaveCSS("color", "rgb(246, 243, 233)");
   await page.screenshot({
     path: `/tmp/finora-brand-dark-${info.project.name}.png`,
   });
-  await page.getByRole("button", { name: "Alternar tema" }).click();
+  await toggleDemoTheme(page);
   await expect(logo).toHaveCSS("color", "rgb(16, 75, 59)");
 
   expect(

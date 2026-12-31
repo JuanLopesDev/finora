@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,11 +39,10 @@ import {
   ChartNoAxesCombined,
   RefreshCw,
   WifiOff,
-  Ellipsis,
+  UserRound,
   Search,
   Check,
   ArrowUp,
-  ShieldCheck,
 } from "lucide-react";
 import { ProfileSettings } from "./profile-settings";
 import { BrandLogo } from "./brand-logo";
@@ -69,7 +74,7 @@ type View =
   | "planning"
   | "reports"
   | "calendar"
-  | "more";
+  | "profile";
 const sections: { id: View; name: string; icon: typeof Wallet }[] = [
   { id: "home", name: "Visão geral", icon: LayoutDashboard },
   { id: "transactions", name: "Transações", icon: ArrowLeftRight },
@@ -77,8 +82,20 @@ const sections: { id: View; name: string; icon: typeof Wallet }[] = [
   { id: "cards", name: "Cartões", icon: CreditCard },
   { id: "planning", name: "Planejamento", icon: Target },
   { id: "reports", name: "Relatórios", icon: ChartNoAxesCombined },
-  { id: "calendar", name: "Calendário", icon: CalendarDays },
+  { id: "calendar", name: "Agenda", icon: CalendarDays },
 ];
+const mobileQuery = "(max-width: 1024px)";
+function subscribeMobile(listener: () => void) {
+  const media = window.matchMedia(mobileQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+function mobileSnapshot() {
+  return window.matchMedia(mobileQuery).matches;
+}
+function desktopSnapshot() {
+  return false;
+}
 const labels: Record<string, string> = {
   income: "Receita",
   expense: "Despesa",
@@ -100,6 +117,11 @@ export function FinanceApp({
 }) {
   const client = useQueryClient();
   const router = useRouter();
+  const mobile = useSyncExternalStore(
+    subscribeMobile,
+    mobileSnapshot,
+    desktopSnapshot,
+  );
   const [view, setView] = useState<View>("home");
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -226,11 +248,6 @@ export function FinanceApp({
     notify("Tudo certo. Seus dados foram salvos.");
   }
   function open(next: Command["action"], initial: Record<string, string> = {}) {
-    if (mode !== "live") {
-      notify(
-        "A demonstração usa dados fictícios. Entre em uma conta configurada para salvar.",
-      );
-    }
     setInitialForm(initial);
     setAction(next);
   }
@@ -258,19 +275,17 @@ export function FinanceApp({
     router.replace("/login");
     router.refresh();
   }
-  function exportCSV() {
+  function exportCSV(items: Snapshot["events"]) {
     const lines = [
       ["Descrição", "Tipo", "Valor BRL", "Categoria", "Data", "Estado"],
-      ...data.events
-        .filter((e) => e.date.startsWith(month))
-        .map((e) => [
-          e.description,
-          labels[e.kind],
-          e.amount,
-          e.category,
-          e.date,
-          e.status,
-        ]),
+      ...items.map((e) => [
+        e.description,
+        labels[e.kind],
+        e.amount,
+        e.category,
+        e.date,
+        e.status,
+      ]),
     ];
     const blob = new Blob(
       ["\uFEFF" + lines.map((row) => row.map(safeCell).join(";")).join("\r\n")],
@@ -283,39 +298,93 @@ export function FinanceApp({
     a.click();
     URL.revokeObjectURL(url);
   }
-  const sortedEvents = data.events
-    .filter(
-      (e) =>
-        e.date.startsWith(month) &&
-        (!accountFilter || e.accountId === accountFilter) &&
-        (filter === "all" || e.kind === filter) &&
-        `${e.description} ${e.category}`
-          .toLocaleLowerCase()
-          .includes(search.toLocaleLowerCase()),
-    )
+  const monthEvents = data.events
+    .filter((e) => e.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const sortedEvents = monthEvents.filter(
+    (e) =>
+      (!accountFilter || e.accountId === accountFilter) &&
+      (filter === "all" || e.kind === filter) &&
+      `${e.description} ${e.category}`
+        .toLocaleLowerCase("pt-BR")
+        .includes(search.toLocaleLowerCase("pt-BR")),
+  );
+  function resetTransactionFilters() {
+    setAccountFilter(null);
+    setSearch("");
+    setFilter("all");
+    setPage(1);
+  }
+  function showAllTransactions() {
+    resetTransactionFilters();
+    setView("transactions");
+  }
   const expenses = totals.byCategory
     .slice()
     .sort((a, b) => new Decimal(b.amount).comparedTo(a.amount));
   const monthBudgets = data.budgets.filter((b) => b.month === month);
+  const percentage = (value: string, total: string) =>
+    new Decimal(total).gt(0)
+      ? Decimal.max(0, new Decimal(value).div(total).times(100)).toNumber()
+      : 0;
   const ratio = (value: string, total: string) =>
-    Decimal.min(
-      100,
-      Decimal.max(0, new Decimal(value).div(total).times(100)),
-    ).toNumber();
+    Math.min(100, percentage(value, total));
   const upcoming = data.events
     .filter(
       (e) => (e.status === "planned" || e.status === "pending") && e.dueDate,
     )
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
-  const transactionList = (items: Snapshot["events"]) => (
+  const unpaidInvoices = data.invoices
+    .filter((i) => new Decimal(i.amount).gt(i.paid))
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const dueItems = [
+    ...upcoming.map((e) => ({
+      id: e.id,
+      name: e.description,
+      date: e.dueDate!,
+      amount: e.amount,
+    })),
+    ...unpaidInvoices.map((i) => ({
+      id: i.id,
+      name: `Fatura · ${data.cards.find((c) => c.id === i.cardId)?.name ?? "Cartão"}`,
+      date: i.due,
+      amount: new Decimal(i.amount).minus(i.paid).toFixed(2),
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const monthLabel = new Intl.DateTimeFormat("pt-BR", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T12:00:00Z`));
+  const periodControl = (
+    <label className="month-filter">
+      <CalendarDays size={16} />
+      <span>{monthLabel}</span>
+      <ChevronRight size={14} className="month-chevron" />
+      <input
+        aria-label="Período"
+        type="month"
+        value={month}
+        onChange={(e) => {
+          if (e.target.value) {
+            setMonth(e.target.value);
+            setPage(1);
+          }
+        }}
+      />
+    </label>
+  );
+  const transactionList = (
+    items: Snapshot["events"],
+    {
+      showActions = true,
+      byDueDate = false,
+      emptyText = "Nenhuma movimentação neste período.",
+    } = {},
+  ) => (
     <div className="transaction-list">
       {items.length === 0 ? (
-        <Empty
-          text="Nenhuma movimentação neste período."
-          action="Adicionar movimentação"
-          onClick={() => open("transaction")}
-        />
+        <Empty text={emptyText} />
       ) : (
         items.map((e) => (
           <div className="transaction" key={e.id}>
@@ -334,12 +403,22 @@ export function FinanceApp({
               <strong>{e.description}</strong>
               <small>
                 {e.category || labels[e.kind]} ·{" "}
-                {e.date.split("-").reverse().join("/")}
+                {(byDueDate ? (e.dueDate ?? e.date) : e.date)
+                  .split("-")
+                  .reverse()
+                  .join("/")}
               </small>
             </div>
             <div className="transaction-value">
               <strong className={e.kind === "income" ? "green" : ""}>
-                {e.kind === "income" ? "+ " : ""}
+                {!hidden && e.kind === "income"
+                  ? "+ "
+                  : !hidden &&
+                      ["expense", "card_purchase", "card_payment"].includes(
+                        e.kind,
+                      )
+                    ? "− "
+                    : ""}
                 {currency(e.amount)}
               </strong>
               <small>
@@ -356,84 +435,106 @@ export function FinanceApp({
                           : "Pendente"}
               </small>
             </div>
-            {mode === "live" && ["planned", "pending"].includes(e.status) && (
-              <button
-                className="icon-button"
-                aria-label={`Cancelar ${e.description}`}
-                onClick={() => {
-                  if (confirm(`Cancelar a previsão “${e.description}”?`))
-                    void save({
-                      action: "state",
-                      idempotencyKey: crypto.randomUUID(),
-                      eventId: e.id,
-                      version: e.version,
-                      status: "cancelled",
-                      date: today(),
-                    }).catch((error) => notify(error.message));
-                }}
-              >
-                ×
-              </button>
-            )}
-            {mode === "live" && ["planned", "pending"].includes(e.status) && (
-              <button
-                className="icon-button"
-                aria-label={`Liquidar ${e.description}`}
-                onClick={() => {
-                  if (confirm(`Confirmar a liquidação de “${e.description}”?`))
-                    void save({
-                      action: "state",
-                      idempotencyKey: crypto.randomUUID(),
-                      eventId: e.id,
-                      version: e.version,
-                      status: "settled",
-                      date: today(),
-                    }).catch((err) => notify(err.message));
-                }}
-              >
-                <Check size={16} />
-              </button>
-            )}
-            {mode === "live" &&
-              e.status === "settled" &&
-              !e.reversedBy &&
-              e.kind !== "reversal" && (
-                <button
-                  className="icon-button"
-                  aria-label={`Estornar ${e.description}`}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Estornar “${e.description}”? O histórico será preservado.`,
-                      )
-                    )
-                      void save({
-                        action: "reverse",
-                        idempotencyKey: crypto.randomUUID(),
-                        eventId: e.id,
-                        version: e.version,
-                        date: today(),
-                      }).catch((err) => notify(err.message));
-                  }}
-                >
-                  ↶
-                </button>
+            {showActions &&
+              mode === "live" &&
+              (["planned", "pending"].includes(e.status) ||
+                (e.status === "settled" &&
+                  !e.reversedBy &&
+                  e.kind !== "reversal")) && (
+                <details className="transaction-operations">
+                  <summary aria-label={`Ações de ${e.description}`}>
+                    Ações
+                  </summary>
+                  <div className="transaction-actions">
+                    {mode === "live" &&
+                      ["planned", "pending"].includes(e.status) && (
+                        <button
+                          className="button ghost transaction-action"
+                          aria-label={`Cancelar ${e.description}`}
+                          onClick={() => {
+                            if (
+                              confirm(`Cancelar a previsão “${e.description}”?`)
+                            )
+                              void save({
+                                action: "state",
+                                idempotencyKey: crypto.randomUUID(),
+                                eventId: e.id,
+                                version: e.version,
+                                status: "cancelled",
+                                date: today(),
+                              }).catch((error) => notify(error.message));
+                          }}
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    {mode === "live" &&
+                      ["planned", "pending"].includes(e.status) && (
+                        <button
+                          className="button ghost transaction-action"
+                          aria-label={`Liquidar ${e.description}`}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `Confirmar a liquidação de “${e.description}”?`,
+                              )
+                            )
+                              void save({
+                                action: "state",
+                                idempotencyKey: crypto.randomUUID(),
+                                eventId: e.id,
+                                version: e.version,
+                                status: "settled",
+                                date: today(),
+                              }).catch((err) => notify(err.message));
+                          }}
+                        >
+                          <Check size={16} /> Liquidar
+                        </button>
+                      )}
+                    {mode === "live" &&
+                      e.status === "settled" &&
+                      !e.reversedBy &&
+                      e.kind !== "reversal" && (
+                        <button
+                          className="button ghost transaction-action"
+                          aria-label={`Estornar ${e.description}`}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `Estornar “${e.description}”? O histórico será preservado.`,
+                              )
+                            )
+                              void save({
+                                action: "reverse",
+                                idempotencyKey: crypto.randomUUID(),
+                                eventId: e.id,
+                                version: e.version,
+                                date: today(),
+                              }).catch((err) => notify(err.message));
+                          }}
+                        >
+                          Estornar
+                        </button>
+                      )}
+                  </div>
+                </details>
               )}
           </div>
         ))
       )}
     </div>
   );
-  const budgetsPanel = (
+  const budgetsPanel = (limit?: number) => (
     <div className="budget-list">
       {monthBudgets.length === 0 ? (
         <Empty
           text="Defina um limite para cada categoria."
           action="Criar orçamento"
-          onClick={() => open("budget")}
+          onClick={() => open("budget", { month })}
         />
       ) : (
-        monthBudgets.map((b, i) => {
+        monthBudgets.slice(0, limit).map((b, i) => {
           const used =
             expenses.find((e) => e.name === b.category)?.amount ?? "0.00";
           return (
@@ -446,7 +547,16 @@ export function FinanceApp({
                   }}
                 />
                 {b.category}
-                <small>{ratio(used, b.amount).toFixed(0)}%</small>
+                <small
+                  className={
+                    new Decimal(used).gt(b.amount)
+                      ? "budget-exceeded"
+                      : undefined
+                  }
+                >
+                  {percentage(used, b.amount).toFixed(0)}%
+                  {new Decimal(used).gt(b.amount) && " · Excedido"}
+                </small>
               </div>
               <div className="track">
                 <i
@@ -467,20 +577,120 @@ export function FinanceApp({
       )}
     </div>
   );
+  const renderChart = (extraClass = "") => (
+    <section className={`panel chart-panel ${extraClass}`}>
+      <PanelTitle
+        title="Entradas e saídas"
+        subtitle="Receitas e gastos do mês"
+      />
+      <div className="chart-legend">
+        <span>
+          <i />
+          Receitas
+        </span>
+        <span>
+          <i />
+          Despesas
+        </span>
+      </div>
+      <div className="chart" aria-label="Receitas e despesas ao longo do mês">
+        {hidden ? (
+          <Empty text="Valores ocultos. Ative a exibição para visualizar o gráfico." />
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={totals.chart.map((d) => ({
+                ...d,
+                income: Number(d.income),
+                expense: Number(d.expense),
+              }))}
+            >
+              <defs>
+                <linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0a9276" stopOpacity={0.17} />
+                  <stop offset="100%" stopColor="#0a9276" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="4 5"
+                stroke="var(--line)"
+              />
+              <XAxis
+                dataKey="day"
+                tickLine={false}
+                axisLine={false}
+                minTickGap={25}
+                tick={{ fill: "var(--muted)", fontSize: 11 }}
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                width={44}
+                tick={{ fill: "var(--muted)", fontSize: 10 }}
+              />
+              <Tooltip formatter={(v) => formatBRL(String(v))} />
+              <Area
+                type="monotone"
+                dataKey="income"
+                name="Receitas"
+                stroke="#0b9277"
+                fill="url(#incomeFill)"
+                strokeWidth={2}
+              />
+              <Area
+                type="monotone"
+                dataKey="expense"
+                name="Despesas"
+                stroke="#d0a373"
+                fill="transparent"
+                strokeWidth={2}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+      <details className="chart-table">
+        <summary>Ver dados do gráfico em tabela</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Dia</th>
+              <th>Receitas</th>
+              <th>Despesas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {totals.chart.map((d) => (
+              <tr key={d.day}>
+                <td>{d.day}</td>
+                <td>{currency(d.income)}</td>
+                <td>{currency(d.expense)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      <p className="chart-footnote">
+        Visão de consumo · pagamentos de fatura não duplicam despesas
+      </p>
+    </section>
+  );
   return (
-    <div className={dark ? "finora dark" : "finora"}>
+    <div className={dark ? "finora dark" : "finora"} data-view={view}>
       <a href="#content" className="skip-link">
         Pular para conteúdo
       </a>
       <aside className="sidebar">
         <BrandLogo />
-        <p className="nav-caption">SEU DIA A DIA</p>
+        <p className="nav-caption">Menu</p>
         <nav aria-label="Menu principal">
           {sections.map((s) => (
             <button
               key={s.id}
               className={view === s.id ? "selected" : ""}
               onClick={() => setView(s.id)}
+              aria-current={view === s.id ? "page" : undefined}
             >
               <s.icon size={19} />
               {s.name}
@@ -489,17 +699,12 @@ export function FinanceApp({
           ))}
         </nav>
         <div className="sidebar-footer">
-          <div className="privacy-note">
-            <ShieldCheck size={22} />
-            <p>
-              Clareza para hoje.
-              <br />
-              <strong>Tranquilidade para amanhã.</strong>
-            </p>
-          </div>
-          <button onClick={() => setView("more")}>
+          <button
+            onClick={() => setView("profile")}
+            aria-current={view === "profile" ? "page" : undefined}
+          >
             <Settings size={19} />
-            Configurações
+            Perfil
           </button>
           <button onClick={logout}>
             <LogOut size={19} />
@@ -512,12 +717,13 @@ export function FinanceApp({
           <BrandLogo className="mobile-logo" />
           <div className="breadcrumb">
             Meu espaço <ChevronRight size={13} />
-            <b>
-              {sections.find((s) => s.id === view)?.name ?? "Configurações"}
-            </b>
+            <b>{sections.find((s) => s.id === view)?.name ?? "Perfil"}</b>
           </div>
           <div className="top-actions">
-            <span className="sync-status">
+            <span
+              className={`sync-status${connected ? "" : " is-offline"}`}
+              role="status"
+            >
               {connected ? <Check size={13} /> : <WifiOff size={13} />}{" "}
               {connected ? "Conectado" : "Offline"}
             </span>
@@ -529,7 +735,7 @@ export function FinanceApp({
               {hidden ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
             <button
-              className="icon-button"
+              className="icon-button desktop-theme-toggle"
               aria-label="Alternar tema"
               onClick={toggleTheme}
             >
@@ -538,7 +744,7 @@ export function FinanceApp({
             <button
               className="profile-trigger"
               aria-label="Abrir meu perfil"
-              onClick={() => setView("more")}
+              onClick={() => setView("profile")}
             >
               <span className="profile-name">
                 {profile.query.data?.name || email || "Você"}
@@ -561,14 +767,14 @@ export function FinanceApp({
                 <>
                   <span className="environment-description">
                     <span className="dot" />
-                    Demonstração · dados fictícios para conhecer a interface
+                    Demonstração · dados fictícios
                   </span>
                 </>
               ) : (
                 <>Configuração inicial · conecte o Supabase para começar</>
               )}
               <Link href={mode === "demo" ? "/login" : "/demo"}>
-                {mode === "demo" ? "Acessar minha conta" : "Ver demonstração"}{" "}
+                {mode === "demo" ? "Entrar" : "Ver demonstração"}{" "}
                 <ArrowUpRight size={14} />
               </Link>
             </div>
@@ -620,53 +826,53 @@ export function FinanceApp({
               ))}
             </section>
           )}
-          {view !== "more" && (
+          {view !== "profile" && (
             <section className="page-heading">
-              <div>
-                <p className="eyebrow">SUAS FINANÇAS, NO SEU RITMO</p>
-                <h1>
-                  {view === "home"
-                    ? "Um olhar para suas finanças."
-                    : (sections.find((s) => s.id === view)?.name ??
-                      "Seu espaço")}
-                </h1>
-                <p>
-                  {view === "home"
-                    ? "Cada escolha de hoje aproxima você dos seus planos."
-                    : "Organize os detalhes. Enxergue o que importa."}
-                </p>
-              </div>
+              <h1>
+                {sections.find((s) => s.id === view)?.name ?? "Seu espaço"}
+              </h1>
               <div className="heading-actions">
-                <div className="period-control">
-                  <span className="period-caption">Período</span>
-                  <label className="month-filter">
-                    <span>
-                      {new Intl.DateTimeFormat("pt-BR", {
-                        month: "long",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      }).format(new Date(`${month}-01T12:00:00Z`))}
-                    </span>
-                    <CalendarDays size={15} />
-                    <input
-                      aria-label="Período"
-                      type="month"
-                      value={month}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setMonth(e.target.value);
-                          setPage(1);
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-                <Button onClick={() => open("transaction")}>
-                  <Plus size={17} />
-                  Nova transação
-                </Button>
+                {["transactions", "reports"].includes(view) && (
+                  <div className="period-control">
+                    <span className="period-caption">Período</span>
+                    {periodControl}
+                  </div>
+                )}
+                {view === "home" && (
+                  <Button
+                    variant="outline"
+                    className="mobile-reports"
+                    onClick={() => setView("reports")}
+                  >
+                    <ChartNoAxesCombined size={17} /> Relatórios
+                  </Button>
+                )}
+                {["home", "transactions"].includes(view) && (
+                  <Button
+                    className="new-transaction-action"
+                    onClick={() => open("transaction")}
+                  >
+                    <Plus size={18} /> Nova transação
+                  </Button>
+                )}
               </div>
             </section>
+          )}
+          {(view === "accounts" || view === "cards") && (
+            <nav className="wallet-switch" aria-label="Carteira">
+              <button
+                aria-pressed={view === "accounts"}
+                onClick={() => setView("accounts")}
+              >
+                <Wallet size={18} /> Minhas contas
+              </button>
+              <button
+                aria-pressed={view === "cards"}
+                onClick={() => setView("cards")}
+              >
+                <CreditCard size={18} /> Cartões
+              </button>
+            </nav>
           )}
           {mode === "setup" && (
             <section className="setup-panel">
@@ -688,7 +894,7 @@ export function FinanceApp({
             </section>
           )}
           {mode === "live" &&
-            view !== "more" &&
+            view === "home" &&
             !query.isLoading &&
             data.accounts.length === 0 && (
               <div className="setup-panel">
@@ -708,7 +914,7 @@ export function FinanceApp({
               <section className="metrics">
                 <article className="balance-card">
                   <div>
-                    <span>Saldo nas suas contas</span>
+                    <span>Saldo atual nas contas</span>
                     <Wallet size={19} />
                   </div>
                   <strong>{currency(totals.balance)}</strong>
@@ -717,175 +923,84 @@ export function FinanceApp({
                     inclui investimentos manuais
                   </small>
                   <div className="balance-footer">
-                    Seu saldo atual, sem limite de cartão
-                    <ArrowUpRight size={16} />
+                    Não inclui limite de cartão
                   </div>
                 </article>
+                <div className="period-band">
+                  <h2>Resumo do mês</h2>
+                  {periodControl}
+                </div>
                 <article className="metric">
                   <span className="metric-symbol positive">
                     <ArrowDownLeft size={19} />
                   </span>
-                  <p>Receitas do período</p>
+                  <p>Receitas</p>
                   <strong>{currency(totals.income)}</strong>
-                  <small>
-                    <span className="green">●</span> Valores liquidados
-                  </small>
+                  <small>Recebidas</small>
                 </article>
                 <article className="metric">
                   <span className="metric-symbol negative">
                     <ArrowUpRight size={19} />
                   </span>
-                  <p>Despesas do período</p>
+                  <p>Despesas</p>
                   <strong>{currency(totals.expense)}</strong>
-                  <small>Inclui consumo no cartão</small>
+                  <small>Inclui compras no cartão</small>
                 </article>
-                <article className="metric">
+                <article className="metric result-metric">
                   <span className="metric-symbol neutral">
                     <ChartNoAxesCombined size={19} />
                   </span>
-                  <p>Resultado do período</p>
+                  <p>Resultado do mês</p>
                   <strong>{currency(totals.result)}</strong>
-                  <small>Receitas menos consumo</small>
+                  <small>Receitas − despesas</small>
                 </article>
               </section>
               <div className="dashboard-grid">
-                <section className="panel chart-panel">
-                  <PanelTitle
-                    title="Entradas e saídas"
-                    subtitle="Consumo por data de ocorrência"
-                  />
-                  <div className="chart-legend">
-                    <span>
-                      <i />
-                      Receitas
-                    </span>
-                    <span>
-                      <i />
-                      Despesas
-                    </span>
-                  </div>
-                  <div
-                    className="chart"
-                    aria-label="Receitas e despesas ao longo do mês"
-                  >
-                    {hidden ? (
-                      <Empty text="Valores ocultos. Ative a exibição para visualizar o gráfico." />
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart
-                          data={totals.chart.map((d) => ({
-                            ...d,
-                            income: Number(d.income),
-                            expense: Number(d.expense),
-                          }))}
-                        >
-                          <defs>
-                            <linearGradient
-                              id="incomeFill"
-                              x1="0"
-                              y1="0"
-                              x2="0"
-                              y2="1"
-                            >
-                              <stop
-                                offset="0%"
-                                stopColor="#0a9276"
-                                stopOpacity={0.17}
-                              />
-                              <stop
-                                offset="100%"
-                                stopColor="#0a9276"
-                                stopOpacity={0}
-                              />
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid
-                            vertical={false}
-                            strokeDasharray="4 5"
-                            stroke="var(--line)"
-                          />
-                          <XAxis
-                            dataKey="day"
-                            tickLine={false}
-                            axisLine={false}
-                            minTickGap={25}
-                            tick={{ fill: "#8b9792", fontSize: 11 }}
-                          />
-                          <YAxis
-                            tickLine={false}
-                            axisLine={false}
-                            width={44}
-                            tick={{ fill: "#8b9792", fontSize: 10 }}
-                          />
-                          <Tooltip formatter={(v) => formatBRL(String(v))} />
-                          <Area
-                            type="monotone"
-                            dataKey="income"
-                            name="Receitas"
-                            stroke="#0b9277"
-                            fill="url(#incomeFill)"
-                            strokeWidth={2}
-                          />
-                          <Area
-                            type="monotone"
-                            dataKey="expense"
-                            name="Despesas"
-                            stroke="#d0a373"
-                            fill="transparent"
-                            strokeWidth={2}
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                  <details className="chart-table">
-                    <summary>Ver dados do gráfico em tabela</summary>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Dia</th>
-                          <th>Receitas</th>
-                          <th>Despesas</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {totals.chart.map((d) => (
-                          <tr key={d.day}>
-                            <td>{d.day}</td>
-                            <td>{currency(d.income)}</td>
-                            <td>{currency(d.expense)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </details>
-                  <p className="chart-footnote">
-                    Visão de consumo · pagamentos de fatura não duplicam
-                    despesas
-                  </p>
-                </section>
-                <section className="panel">
-                  <PanelTitle
-                    title="Seu orçamento"
-                    subtitle="Despesas realizadas no mês"
-                    action="Planejar"
-                    onClick={() => setView("planning")}
-                  />
-                  {budgetsPanel}
-                </section>
+                {!mobile && renderChart("dashboard-chart")}
                 <section className="panel recent-panel">
                   <PanelTitle
                     title="Últimas movimentações"
-                    subtitle="Acompanhe o que entrou e saiu"
                     action="Ver todas"
-                    onClick={() => setView("transactions")}
+                    onClick={showAllTransactions}
                   />
-                  {transactionList(sortedEvents.slice(0, 5))}
+                  {transactionList(monthEvents.slice(0, 3), {
+                    showActions: false,
+                  })}
                 </section>
-                <section className="panel">
+                <section className="panel due-preview">
                   <PanelTitle
-                    title="Planos que ganham forma"
-                    subtitle="Cada contribuição conta"
+                    title="Vencimentos"
+                    action="Ver agenda"
+                    onClick={() => setView("calendar")}
+                  />
+                  {dueItems.length ? (
+                    dueItems.slice(0, 2).map((item) => (
+                      <div className="due-row" key={item.id}>
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small>
+                            {item.date.split("-").reverse().join("/")}
+                            {item.date < today() && " · Em atraso"}
+                          </small>
+                        </div>
+                        <b>{currency(item.amount)}</b>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="muted">Nenhum compromisso pendente.</p>
+                  )}
+                </section>
+                <section className="panel budget-preview">
+                  <PanelTitle
+                    title="Orçamento do mês"
+                    action="Ver todos"
+                    onClick={() => setView("planning")}
+                  />
+                  {budgetsPanel(2)}
+                </section>
+                <section className="panel goals-preview">
+                  <PanelTitle
+                    title="Metas financeiras"
                     action="Ver metas"
                     onClick={() => setView("planning")}
                   />
@@ -913,7 +1028,7 @@ export function FinanceApp({
                       ))
                     ) : (
                       <Empty
-                        text="Dê um nome ao seu próximo objetivo."
+                        text="Nenhuma meta cadastrada."
                         action="Criar meta"
                         onClick={() => open("goal")}
                       />
@@ -929,9 +1044,15 @@ export function FinanceApp({
                 {accountFilter && (
                   <Button
                     variant="outline"
-                    onClick={() => setAccountFilter(null)}
+                    onClick={() => {
+                      setAccountFilter(null);
+                      setPage(1);
+                    }}
                   >
-                    Limpar conta
+                    Conta:{" "}
+                    {data.accounts.find((a) => a.id === accountFilter)?.name ??
+                      "Selecionada"}{" "}
+                    · Limpar
                   </Button>
                 )}
                 <label className="search">
@@ -961,38 +1082,48 @@ export function FinanceApp({
                     </option>
                   ))}
                 </select>
-                <Button variant="outline" onClick={exportCSV}>
-                  <Download size={16} />
-                  CSV
+                <Button
+                  variant="outline"
+                  aria-label="Exportar transações filtradas em CSV"
+                  onClick={() => exportCSV(sortedEvents)}
+                >
+                  <Download size={16} /> CSV
                 </Button>
               </div>
-              {transactionList(sortedEvents.slice((page - 1) * 15, page * 15))}
-              <div className="pagination">
-                <Button
-                  variant="ghost"
-                  disabled={page === 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Anterior
-                </Button>
-                <span>
-                  Página {page} de{" "}
-                  {Math.max(1, Math.ceil(sortedEvents.length / 15))}
-                </span>
-                <Button
-                  variant="ghost"
-                  disabled={page * 15 >= sortedEvents.length}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Próxima
-                </Button>
-              </div>
+              {transactionList(sortedEvents.slice((page - 1) * 15, page * 15), {
+                emptyText:
+                  search || filter !== "all" || accountFilter
+                    ? "Nenhum resultado para os filtros."
+                    : "Nenhuma movimentação neste período.",
+              })}
+              {sortedEvents.length > 15 && (
+                <div className="pagination">
+                  <Button
+                    variant="ghost"
+                    disabled={page === 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <span>
+                    Página {page} de{" "}
+                    {Math.max(1, Math.ceil(sortedEvents.length / 15))}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    disabled={page * 15 >= sortedEvents.length}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              )}
             </section>
           )}
           {view === "accounts" && (
             <>
               <SectionAction
-                title="Contas que compõem seu saldo"
+                title="Contas cadastradas"
                 action="Adicionar conta"
                 onClick={() => open("account")}
               />
@@ -1012,7 +1143,7 @@ export function FinanceApp({
                       variant="ghost"
                       onClick={() => {
                         setView("transactions");
-                        setSearch("");
+                        resetTransactionFilters();
                         setAccountFilter(a.id);
                       }}
                     >
@@ -1061,18 +1192,14 @@ export function FinanceApp({
                 ))}
               </div>
               {!data.accounts.length && (
-                <Empty
-                  text="Cadastre sua primeira conta e informe o saldo inicial."
-                  action="Criar conta"
-                  onClick={() => open("account")}
-                />
+                <Empty text="Cadastre sua primeira conta e informe o saldo inicial." />
               )}
             </>
           )}
           {view === "cards" && (
             <>
               <SectionAction
-                title="Seus cartões"
+                title="Cartões cadastrados"
                 action="Adicionar cartão"
                 onClick={() => open("card")}
               />
@@ -1082,7 +1209,6 @@ export function FinanceApp({
                     <div className="physical-card">
                       <CreditCard size={24} />
                       <h2>{c.name}</h2>
-                      <span>•••• •••• ••••</span>
                     </div>
                     <div className="card-detail">
                       <span>Comprometido</span>
@@ -1102,20 +1228,34 @@ export function FinanceApp({
                     <p className="muted">
                       Fecha dia {c.closingDay} · vence dia {c.dueDay}
                     </p>
-                    <Button
-                      variant="outline"
-                      onClick={() => open("transaction")}
-                    >
-                      Registrar compra ou pagamento
-                    </Button>
+                    <div className="card-actions">
+                      <Button
+                        onClick={() =>
+                          open("transaction", {
+                            kind: "card_purchase",
+                            cardId: c.id,
+                          })
+                        }
+                      >
+                        Registrar compra
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          open("transaction", {
+                            kind: "card_payment",
+                            cardId: c.id,
+                          })
+                        }
+                      >
+                        Pagar fatura
+                      </Button>
+                    </div>
                   </article>
                 ))}
               </div>
               <section className="panel invoice-panel">
-                <PanelTitle
-                  title="Faturas"
-                  subtitle="Pagamentos parciais mantêm a obrigação restante"
-                />
+                <PanelTitle title="Faturas" subtitle="Saldo a pagar" />
                 {data.invoices.length ? (
                   data.invoices.map((i) => (
                     <div className="transaction" key={i.id}>
@@ -1145,45 +1285,64 @@ export function FinanceApp({
             </>
           )}
           {view === "planning" && (
-            <div className="planning-grid">
-              <section className="panel">
-                <PanelTitle
-                  title="Orçamentos por categoria"
-                  subtitle="Considera consumo realizado no mês selecionado"
-                  action="Novo"
-                  onClick={() => open("budget")}
-                />
-                {budgetsPanel}
-              </section>
-              <section className="panel">
-                <PanelTitle
-                  title="Metas financeiras"
-                  subtitle="Reservas não geram despesas"
-                  action="Nova meta"
-                  onClick={() => open("goal")}
-                />
-                {data.goals.map((g) => (
-                  <div className="goal-mini" key={g.id}>
-                    <h3>{g.name}</h3>
-                    <p>
-                      {currency(g.saved)} <span>de {currency(g.target)}</span>
-                    </p>
-                    <div className="track">
-                      <i style={{ width: `${ratio(g.saved, g.target)}%` }} />
-                    </div>
-                    <small>
-                      {g.deadline
-                        ? `Prazo: ${g.deadline.split("-").reverse().join("/")}`
-                        : "No seu tempo"}
-                    </small>
-                  </div>
-                ))}
-                <Button variant="outline" onClick={() => open("contribution")}>
-                  <Plus size={15} />
-                  Contribuir ou retirar
+            <>
+              <div className="planning-tools">
+                <Button variant="outline" onClick={() => setView("calendar")}>
+                  <CalendarDays size={17} /> Agenda
                 </Button>
-              </section>
-            </div>
+                <Button variant="outline" onClick={() => setView("reports")}>
+                  <ChartNoAxesCombined size={17} /> Relatórios
+                </Button>
+              </div>
+              <div className="planning-grid">
+                <section className="panel">
+                  <PanelTitle
+                    title="Orçamentos por categoria"
+                    action="Novo"
+                    onClick={() => open("budget", { month })}
+                  />
+                  <div className="budget-period">
+                    <span>Mês do orçamento</span>
+                    {periodControl}
+                  </div>
+                  {budgetsPanel()}
+                </section>
+                <section className="panel">
+                  <PanelTitle
+                    title="Metas financeiras"
+                    subtitle="Reservas não movimentam o saldo"
+                    action="Nova meta"
+                    onClick={() => open("goal")}
+                  />
+                  {data.goals.map((g) => (
+                    <div className="goal-mini" key={g.id}>
+                      <h3>{g.name}</h3>
+                      <p>
+                        {currency(g.saved)} <span>de {currency(g.target)}</span>
+                      </p>
+                      <div className="track">
+                        <i style={{ width: `${ratio(g.saved, g.target)}%` }} />
+                      </div>
+                      <small>
+                        {g.deadline
+                          ? `Prazo: ${g.deadline.split("-").reverse().join("/")}`
+                          : "Sem prazo definido"}
+                      </small>
+                    </div>
+                  ))}
+                  {data.goals.length > 0 ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => open("contribution")}
+                    >
+                      <Plus size={15} /> Contribuir ou retirar
+                    </Button>
+                  ) : (
+                    <p className="muted">Nenhuma meta cadastrada.</p>
+                  )}
+                </section>
+              </div>
+            </>
           )}
           {view === "reports" && (
             <div className="planning-grid">
@@ -1212,7 +1371,10 @@ export function FinanceApp({
                 ) : (
                   <Empty text="Ainda não há despesas neste mês." />
                 )}
-                <Button variant="outline" onClick={exportCSV}>
+                <Button
+                  variant="outline"
+                  onClick={() => exportCSV(monthEvents)}
+                >
                   <Download size={16} />
                   Exportar CSV
                 </Button>
@@ -1239,101 +1401,79 @@ export function FinanceApp({
                   O limite do cartão não compõe seu dinheiro disponível.
                 </div>
               </section>
+              {renderChart("report-chart")}
             </div>
           )}
           {view === "calendar" && (
             <section className="panel">
               <PanelTitle
-                title="Próximos compromissos"
-                subtitle="Contas previstas e pendentes por vencimento"
+                title="Contas e compromissos"
+                subtitle="Pendências por vencimento, incluindo atrasos"
+                action="Agendar despesa"
+                onClick={() =>
+                  open("transaction", {
+                    kind: "expense",
+                    status: "planned",
+                    dueDate: today(),
+                  })
+                }
               />
               {upcoming.length ? (
-                transactionList(upcoming)
+                transactionList(upcoming, { byDueDate: true })
               ) : (
-                <Empty
-                  text="Nenhuma conta com vencimento agendado."
-                  action="Agendar despesa"
-                  onClick={() => open("transaction")}
-                />
+                <Empty text="Nenhuma conta com vencimento agendado." />
               )}
-              <h3>Faturas a vencer</h3>
-              {data.invoices
-                .filter((i) => new Decimal(i.amount).gt(i.paid))
-                .map((i) => (
-                  <div className="card-detail" key={i.id}>
-                    <span>
-                      {i.due.split("-").reverse().join("/")} ·{" "}
-                      {data.cards.find((c) => c.id === i.cardId)?.name}
-                    </span>
-                    <b>
-                      {currency(new Decimal(i.amount).minus(i.paid).toFixed(2))}
-                    </b>
-                  </div>
-                ))}
+              <h3 className="agenda-invoices-title">Faturas em aberto</h3>
+              {unpaidInvoices.length === 0 && (
+                <p className="muted">Nenhuma fatura em aberto.</p>
+              )}
+              {unpaidInvoices.map((i) => (
+                <div className="card-detail" key={i.id}>
+                  <span>
+                    {i.due.split("-").reverse().join("/")} ·{" "}
+                    {data.cards.find((c) => c.id === i.cardId)?.name}
+                  </span>
+                  <b>
+                    {currency(new Decimal(i.amount).minus(i.paid).toFixed(2))}
+                  </b>
+                </div>
+              ))}
             </section>
           )}
-          {view === "more" && (
-            <section className="panel more-navigation">
-              <PanelTitle title="Navegar" subtitle="Todas as áreas do Finora" />
-              <nav className="settings-menu" aria-label="Todas as áreas">
-                {sections.map((s) => (
-                  <Button
-                    variant="ghost"
-                    key={s.id}
-                    onClick={() => setView(s.id)}
-                  >
-                    <s.icon size={18} />
-                    {s.name}
-                    <ChevronRight size={15} />
-                  </Button>
-                ))}
-              </nav>
-            </section>
-          )}
-          {view === "more" && mode === "live" && (
+          {view === "profile" && mode === "live" && (
             <ProfileSettings state={profile} email={email} logout={logout} />
           )}
-          {view === "more" && mode !== "live" && (
-            <div className="planning-grid">
-              <section className="panel">
-                <PanelTitle
-                  title="Seu perfil"
-                  subtitle={email ?? "Ambiente sem conta conectada"}
-                />
-                <div className="settings-menu">
-                  <Button variant="outline" onClick={toggleTheme}>
-                    <Sun size={16} />
-                    Alternar tema
-                  </Button>
-                  <Button variant="outline" onClick={() => setHidden(!hidden)}>
-                    <EyeOff size={16} />
-                    Ocultar valores
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => router.push("/login?mode=update")}
-                  >
-                    Alterar senha
-                  </Button>
-
-                  <Button variant="outline" onClick={logout}>
-                    <LogOut size={16} />
-                    Sair
-                  </Button>
+          {view === "profile" && mode !== "live" && (
+            <section className="profile-settings">
+              <header className="profile-heading">
+                <h1>Meu perfil</h1>
+              </header>
+              <div className="panel demo-profile">
+                <div className="profile-identity">
+                  <span className="avatar profile-avatar">
+                    <UserRound size={28} />
+                  </span>
+                  <div>
+                    <strong>Visitante</strong>
+                    <p className="muted">Entre para personalizar seu perfil.</p>
+                  </div>
                 </div>
-                <h3>Instalar no iPhone</h3>
-                <p className="muted">
-                  Abra o app no Safari, toque em Compartilhar e escolha
-                  “Adicionar à Tela de Início”. A instalação exige acesso por
-                  HTTPS.
-                </p>
-                <h3>Sincronização</h3>
-                <p className="muted">
-                  Operações offline são pendências até serem validadas pelo
-                  servidor. Conflitos são preservados para revisão.
-                </p>
-              </section>
-            </div>
+                <Button asChild>
+                  <Link href="/login">Acessar minha conta</Link>
+                </Button>
+                <Button variant="outline" onClick={toggleTheme}>
+                  <Sun size={16} /> Alternar tema
+                </Button>
+                <details className="profile-disclosure">
+                  <summary>Instalar o aplicativo</summary>
+                  <p className="muted">
+                    No iPhone, abra pelo Safari e use Compartilhar → Adicionar à
+                    Tela de Início. No Android, use a opção de instalação do
+                    navegador.
+                  </p>
+                </details>
+              </div>
+            </section>
           )}
           <footer className="page-footer">
             <span>
@@ -1345,38 +1485,51 @@ export function FinanceApp({
       </div>
       <nav className="bottom-nav" aria-label="Navegação mobile">
         <button
-          className={view === "home" ? "active" : ""}
+          className={["home", "reports"].includes(view) ? "active" : ""}
+          aria-current={["home", "reports"].includes(view) ? "page" : undefined}
           onClick={() => setView("home")}
         >
-          <LayoutDashboard />
-          Início
+          <LayoutDashboard /> Início
         </button>
         <button
           className={view === "transactions" ? "active" : ""}
+          aria-current={view === "transactions" ? "page" : undefined}
           onClick={() => setView("transactions")}
         >
-          <ArrowLeftRight />
-          Transações
-        </button>
-        <button className="add-mobile" onClick={() => open("transaction")}>
-          <span>
-            <Plus />
-          </span>
-          Adicionar
+          <ArrowLeftRight /> Transações
         </button>
         <button
-          className={view === "planning" ? "active" : ""}
+          className={["accounts", "cards"].includes(view) ? "active" : ""}
+          aria-current={
+            ["accounts", "cards"].includes(view) ? "page" : undefined
+          }
+          onClick={() => setView(view === "cards" ? "cards" : "accounts")}
+        >
+          <Wallet /> Carteira
+        </button>
+        <button
+          className={["planning", "calendar"].includes(view) ? "active" : ""}
+          aria-current={
+            ["planning", "calendar"].includes(view) ? "page" : undefined
+          }
           onClick={() => setView("planning")}
         >
-          <Target />
-          Planejamento
+          <Target /> Planejamento
         </button>
         <button
-          className={view === "more" ? "active" : ""}
-          onClick={() => setView("more")}
+          className={view === "profile" ? "active" : ""}
+          aria-current={view === "profile" ? "page" : undefined}
+          onClick={() => setView("profile")}
         >
-          <Ellipsis />
-          Mais
+          {profile.query.data?.avatarUrl ? (
+            <span className="avatar nav-avatar" aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={profile.query.data.avatarUrl} alt="" />
+            </span>
+          ) : (
+            <UserRound />
+          )}
+          Perfil
         </button>
       </nav>
       {action && (
@@ -1385,6 +1538,7 @@ export function FinanceApp({
           action={action}
           data={data}
           initial={initialForm}
+          demonstration={mode !== "live"}
           onClose={() => setAction(null)}
           onSave={save}
         />
@@ -1399,7 +1553,7 @@ function PanelTitle({
   onClick,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: string;
   onClick?: () => void;
 }) {
@@ -1407,7 +1561,7 @@ function PanelTitle({
     <div className="panel-title">
       <div>
         <h2>{title}</h2>
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {action && (
         <button onClick={onClick}>

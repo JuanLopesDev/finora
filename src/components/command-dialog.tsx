@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { X } from "lucide-react";
 import { Button } from "./ui/button";
@@ -20,14 +20,20 @@ export function CommandDialog({
   onClose,
   onSave,
   initial,
+  demonstration = false,
 }: {
   action: Command["action"];
   data: Snapshot;
   onClose: () => void;
   onSave: (command: Command) => Promise<void>;
   initial?: Record<string, string>;
+  demonstration?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const activeAccounts = data.accounts.filter((a) => !a.archived);
+  const defaultAccount =
+    activeAccounts.length === 1 ? activeAccounts[0].id : "";
   const {
     control,
     register,
@@ -41,7 +47,8 @@ export function CommandDialog({
       kind: "expense",
       date: today(),
       status: "settled",
-      category: "Alimentação",
+      category: action === "transaction" ? "" : "Alimentação",
+      ...(action === "transaction" ? { accountId: defaultAccount } : {}),
       opening: "R$ 0,00",
       month: today().slice(0, 7),
       installments: "1",
@@ -56,6 +63,11 @@ export function CommandDialog({
     },
   });
   const kind = watch("kind");
+  const status = watch("status");
+  const isCard = kind === "card_purchase" || kind === "card_payment";
+  const requiresCategory = ["income", "expense", "card_purchase"].includes(
+    kind,
+  );
   useEffect(() => {
     const el = dialog.current;
     const previousOverflow = document.body.style.overflow;
@@ -67,6 +79,13 @@ export function CommandDialog({
     };
   }, []);
   async function save(values: Record<string, string>) {
+    if (demonstration) {
+      setError("root", {
+        message:
+          "Este ambiente é demonstrativo. Entre na sua conta para salvar dados reais.",
+      });
+      return;
+    }
     const raw: Record<string, unknown> = {
       action,
       idempotencyKey: crypto.randomUUID(),
@@ -81,6 +100,17 @@ export function CommandDialog({
         message: error instanceof Error ? error.message : "Valor inválido.",
       });
       return;
+    }
+    if (action === "transaction") {
+      if (kind === "card_purchase") delete raw.accountId;
+      if (kind !== "transfer") delete raw.destinationId;
+      if (!isCard) delete raw.cardId;
+      if (kind !== "card_purchase") raw.installments = "1";
+      if (!requiresCategory) raw.category = "";
+      if (isCard) {
+        raw.status = "settled";
+        delete raw.dueDate;
+      }
     }
     for (const key of ["installments", "closingDay", "dueDay", "version"])
       if (key in raw) raw[key] = Number(raw[key]);
@@ -138,7 +168,7 @@ export function CommandDialog({
   ) => (
     <label>
       {label}
-      <select {...register(name)} required>
+      <select aria-label={label} {...register(name)} required>
         <option value="">Selecione</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -161,11 +191,15 @@ export function CommandDialog({
     editAccount: "Editar conta",
   };
   return (
-    <dialog ref={dialog} onCancel={onClose} className="command-dialog">
+    <dialog
+      ref={dialog}
+      onCancel={onClose}
+      className="command-dialog"
+      aria-labelledby={titleId}
+    >
       <div className="dialog-head">
         <div>
-          <p className="eyebrow">FINORA</p>
-          <h2>{titles[action]}</h2>
+          <h2 id={titleId}>{titles[action]}</h2>
         </div>
         <Button
           type="button"
@@ -177,171 +211,202 @@ export function CommandDialog({
         </Button>
       </div>
       <form onSubmit={handleSubmit(save)}>
-        {action === "transaction" && (
-          <>
-            <label>
-              Tipo
-              <select {...register("kind")}>
-                <option value="expense">Despesa</option>
-                <option value="income">Receita</option>
-                <option value="transfer">Transferência</option>
-                <option value="card_purchase">Compra no cartão</option>
-                <option value="card_payment">Pagamento de fatura</option>
-                <option value="adjustment">Ajuste de saldo</option>
-              </select>
-            </label>
-            {input("Descrição", "description", "text", { maxLength: 120 })}
-            {input("Valor (R$)", "amount", "text", {
-              inputMode: "decimal",
-              placeholder: "0,00",
-            })}
-            {kind === "adjustment" && (
-              <p className="muted">
-                Use um valor negativo para reduzir o saldo. Este ajuste não
-                conta como receita ou despesa.
-              </p>
-            )}
-            {kind !== "card_purchase" &&
-              select(
-                "Conta",
-                "accountId",
-                data.accounts.filter((a) => !a.archived),
+        <div className="dialog-fields">
+          {action === "transaction" && (
+            <>
+              <label>
+                Tipo
+                <select aria-label="Tipo" {...register("kind")}>
+                  <option value="expense">Despesa</option>
+                  <option value="income">Receita</option>
+                  <option value="transfer">Transferência</option>
+                  <option value="card_purchase">Compra no cartão</option>
+                  <option value="card_payment">Pagamento de fatura</option>
+                  <option value="adjustment">Ajuste de saldo</option>
+                </select>
+              </label>
+              <div className="amount-field">
+                {input("Valor (R$)", "amount", "text", {
+                  inputMode: "decimal",
+                  placeholder: "R$ 0,00",
+                })}
+              </div>
+              {input("Descrição", "description", "text", {
+                maxLength: 120,
+                placeholder: "Ex.: Supermercado",
+              })}
+              {kind === "adjustment" && (
+                <p className="muted">
+                  Use um valor negativo para reduzir o saldo. Este ajuste não
+                  conta como receita ou despesa.
+                </p>
               )}
-            {kind === "transfer" &&
-              select(
-                "Destino",
-                "destinationId",
-                data.accounts.filter((a) => !a.archived),
+              {kind !== "card_purchase" &&
+                select(
+                  "Conta",
+                  "accountId",
+                  data.accounts.filter((a) => !a.archived),
+                )}
+              {kind === "transfer" &&
+                select(
+                  "Destino",
+                  "destinationId",
+                  data.accounts.filter((a) => !a.archived),
+                )}
+              {(kind === "card_purchase" || kind === "card_payment") &&
+                select("Cartão", "cardId", data.cards)}
+              {kind === "card_purchase" &&
+                input("Parcelas", "installments", "number", {
+                  min: 1,
+                  max: 120,
+                })}
+              {requiresCategory && (
+                <label>
+                  Categoria
+                  <select
+                    aria-label="Categoria"
+                    {...register("category")}
+                    required
+                  >
+                    <option value="">Selecione</option>
+                    {categories.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                    <option>Outros</option>
+                  </select>
+                </label>
               )}
-            {(kind === "card_purchase" || kind === "card_payment") &&
-              select("Cartão", "cardId", data.cards)}
-            {kind === "card_purchase" &&
-              input("Parcelas", "installments", "number", { min: 1, max: 120 })}
-            <div className="field-row">
               {input("Data da ocorrência", "date", "date")}
-              {input("Vencimento (opcional)", "dueDate", "date", {
+              {!isCard && (
+                <label className="transaction-status">
+                  Situação
+                  <select aria-label="Situação" {...register("status")}>
+                    <option value="settled">Liquidado</option>
+                    <option value="planned">Previsto</option>
+                    <option value="pending">Pendente</option>
+                  </select>
+                </label>
+              )}
+              {!isCard &&
+                status !== "settled" &&
+                input("Vencimento", "dueDate", "date", {
+                  required: initial?.status === "planned",
+                })}
+              <details className="dialog-more">
+                <summary>Mais detalhes</summary>
+                {!isCard &&
+                  status === "settled" &&
+                  input("Vencimento (opcional)", "dueDate", "date", {
+                    required: false,
+                  })}
+                {input("Observações (opcional)", "notes", "text", {
+                  required: false,
+                  maxLength: 2000,
+                })}
+              </details>
+            </>
+          )}
+          {(action === "account" || action === "editAccount") && (
+            <>
+              {input("Nome", "name")}
+              <label>
+                Tipo
+                <select aria-label="Tipo de conta" {...register("type")}>
+                  <option value="digital">Conta digital</option>
+                  <option value="checking">Conta corrente</option>
+                  <option value="savings">Poupança</option>
+                  <option value="cash">Dinheiro</option>
+                  <option value="investment">Investimento manual</option>
+                </select>
+              </label>
+              {action === "account" && (
+                <>
+                  {input("Saldo inicial (R$)", "opening", "text", {
+                    inputMode: "decimal",
+                  })}
+                  {input("Data do saldo inicial", "date", "date")}
+                </>
+              )}
+              {action === "editAccount" && (
+                <p className="muted">
+                  O saldo e o histórico financeiro são preservados. Para
+                  corrigir o saldo, registre um ajuste.
+                </p>
+              )}
+            </>
+          )}
+          {action === "card" && (
+            <>
+              {input("Nome", "name")}
+              {input("Limite (R$)", "limit", "text", { inputMode: "decimal" })}
+              <div className="field-row">
+                {input("Dia de fechamento", "closingDay", "number", {
+                  min: 1,
+                  max: 31,
+                })}
+                {input("Dia de vencimento", "dueDay", "number", {
+                  min: 1,
+                  max: 31,
+                })}
+              </div>
+              <p className="muted">
+                Compras no dia do fechamento entram na próxima fatura.
+              </p>
+            </>
+          )}
+          {action === "budget" && (
+            <>
+              <label>
+                Categoria
+                <select {...register("category")}>
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              {input("Mês", "month", "month")}
+              {input("Limite do mês (R$)", "amount", "text", {
+                inputMode: "decimal",
+              })}
+            </>
+          )}
+          {action === "goal" && (
+            <>
+              {input("Nome do objetivo", "name")}
+              {input("Valor desejado (R$)", "target", "text", {
+                inputMode: "decimal",
+              })}
+              {input("Prazo (opcional)", "deadline", "date", {
                 required: false,
               })}
-            </div>
-            <label>
-              Categoria
-              <select {...register("category")}>
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-                <option>Outros</option>
-              </select>
-            </label>
-            <label>
-              Estado
-              <select {...register("status")}>
-                <option value="settled">Liquidado</option>
-                <option value="planned">Previsto</option>
-                <option value="pending">Pendente</option>
-              </select>
-            </label>
-            {input("Observações (opcional)", "notes", "text", {
-              required: false,
-              maxLength: 2000,
-            })}
-          </>
-        )}
-        {(action === "account" || action === "editAccount") && (
-          <>
-            {input("Nome", "name")}
-            <label>
-              Tipo
-              <select aria-label="Tipo de conta" {...register("type")}>
-                <option value="digital">Conta digital</option>
-                <option value="checking">Conta corrente</option>
-                <option value="savings">Poupança</option>
-                <option value="cash">Dinheiro</option>
-                <option value="investment">Investimento manual</option>
-              </select>
-            </label>
-            {action === "account" && (
-              <>
-                {input("Saldo inicial (R$)", "opening", "text", {
-                  inputMode: "decimal",
-                })}
-                {input("Data do saldo inicial", "date", "date")}
-              </>
-            )}
-            {action === "editAccount" && (
               <p className="muted">
-                O saldo e o histórico financeiro são preservados. Para corrigir
-                o saldo, registre um ajuste.
+                A reserva é uma marcação de propósito, sem movimentar saldo ou
+                gerar despesas.
               </p>
-            )}
-          </>
-        )}
-        {action === "card" && (
-          <>
-            {input("Nome", "name")}
-            {input("Limite (R$)", "limit", "text", { inputMode: "decimal" })}
-            <div className="field-row">
-              {input("Dia de fechamento", "closingDay", "number", {
-                min: 1,
-                max: 31,
+            </>
+          )}
+          {action === "contribution" && (
+            <>
+              {select("Meta", "goalId", data.goals)}
+              {input("Valor reservado ou retirado (R$)", "amount", "text", {
+                inputMode: "decimal",
               })}
-              {input("Dia de vencimento", "dueDay", "number", {
-                min: 1,
-                max: 31,
-              })}
-            </div>
-            <p className="muted">
-              Compras no dia do fechamento entram na próxima fatura.
+              <p className="muted">
+                Use um valor negativo para retirar da reserva.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="dialog-footer">
+          {errors.root && (
+            <p className="error" role="alert">
+              {errors.root.message}
             </p>
-          </>
-        )}
-        {action === "budget" && (
-          <>
-            <label>
-              Categoria
-              <select {...register("category")}>
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            {input("Mês", "month", "month")}
-            {input("Limite do mês (R$)", "amount", "text", {
-              inputMode: "decimal",
-            })}
-          </>
-        )}
-        {action === "goal" && (
-          <>
-            {input("Nome do objetivo", "name")}
-            {input("Valor desejado (R$)", "target", "text", {
-              inputMode: "decimal",
-            })}
-            {input("Prazo (opcional)", "deadline", "date", { required: false })}
-            <p className="muted">
-              A reserva é uma marcação de propósito, sem movimentar saldo ou
-              gerar despesas.
-            </p>
-          </>
-        )}
-        {action === "contribution" && (
-          <>
-            {select("Meta", "goalId", data.goals)}
-            {input("Valor reservado ou retirado (R$)", "amount", "text", {
-              inputMode: "decimal",
-            })}
-            <p className="muted">
-              Use um valor negativo para retirar da reserva.
-            </p>
-          </>
-        )}
-        {errors.root && (
-          <p className="error" role="alert">
-            {errors.root.message}
-          </p>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Salvando…" : "Salvar"}
-        </Button>
+          )}
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Salvando…" : "Salvar"}
+          </Button>
+        </div>
       </form>
     </dialog>
   );

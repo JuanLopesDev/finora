@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import sharp from "sharp";
+import { navigate } from "./support/navigation";
 test.skip(
   !process.env.FINORA_PROFILE_FIXTURE,
   "Execute node scripts/test-profile.mjs para montar a fixture isolada.",
@@ -43,15 +44,15 @@ test("perfil: nome, tema, recorte, exclusão e persistência da UI", async ({
     await route.fulfill({ json: { ok: true } });
   });
   await page.goto("/profile-test-fixture");
-  await page.getByRole("button", { name: "Abrir meu perfil" }).click();
+  await navigate(page, "Perfil");
+  await expect(page.getByRole("heading", { name: "Meu perfil" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Meu perfil e personalização" }),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Todas as áreas", exact: true })
-      .getByRole("button", { name: "Minhas contas", exact: true }),
-  ).toBeVisible();
+    page.getByRole("navigation", { name: "Todas as áreas" }),
+  ).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "Navegação mobile" });
+  if (await nav.isVisible()) {
+    await expect(nav.getByRole("button").last()).toHaveText("Perfil");
+  }
   await page.getByLabel("Nome", { exact: true }).fill("Juan Silverio");
   await page.getByRole("button", { name: "Salvar dados pessoais" }).click();
   await expect(
@@ -78,7 +79,7 @@ test("perfil: nome, tema, recorte, exclusão e persistência da UI", async ({
   await page.getByRole("button", { name: "Salvar foto", exact: true }).click();
   await expect(page.getByAltText("Sua foto de perfil")).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Abrir meu perfil" }).click();
+  await navigate(page, "Perfil");
   await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(
     "Juan Silverio",
   );
@@ -109,4 +110,87 @@ test("perfil: nome, tema, recorte, exclusão e persistência da UI", async ({
     path: `/tmp/finora-profile-${test.info().project.name}.png`,
     fullPage: true,
   });
+});
+
+test("orçamento excedido exibe percentual real e não um limite artificial de 100%", async ({
+  page,
+}) => {
+  const { demoSnapshot } = await import("../../src/lib/demo");
+  const snapshot = demoSnapshot();
+  snapshot.budgets[0].amount = "100.00";
+  await page.route("**/api/finance", (route) =>
+    route.fulfill({ json: snapshot }),
+  );
+  await page.route("**/api/profile", (route) =>
+    route.fulfill({
+      json: {
+        name: "Perfil de teste",
+        theme: "light",
+        syncNotices: true,
+        avatarUrl: null,
+        deletionRequestedAt: null,
+      },
+    }),
+  );
+  await page.goto("/profile-test-fixture");
+  await navigate(page, "Planejamento");
+  await expect(
+    page.getByText("328% · Excedido", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".budget-item").first().locator(".track i"),
+  ).toHaveAttribute("style", /width: 100%/);
+});
+
+test("envio de compra mantém valor, categoria e cartão corretos", async ({
+  page,
+}) => {
+  const { demoSnapshot } = await import("../../src/lib/demo");
+  const snapshot = demoSnapshot();
+  snapshot.cards[0].id = "123e4567-e89b-42d3-a456-426614174000";
+  const sent: unknown[] = [];
+  await page.route("**/api/finance", async (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    } else {
+      await route.fulfill({ json: snapshot });
+    }
+  });
+  await page.route("**/api/profile", (route) =>
+    route.fulfill({
+      json: {
+        name: "Perfil de teste",
+        theme: "light",
+        syncNotices: true,
+        avatarUrl: null,
+        deletionRequestedAt: null,
+      },
+    }),
+  );
+  await page.goto("/profile-test-fixture");
+  await navigate(page, "Cartões");
+  await page
+    .getByRole("button", { name: "Registrar compra", exact: true })
+    .click();
+  const modal = page.getByRole("dialog");
+  await modal
+    .getByLabel("Valor (R$)", { exact: true })
+    .pressSequentially("12345");
+  await modal.getByLabel("Descrição", { exact: true }).fill("Compra de teste");
+  await modal.getByLabel("Categoria", { exact: true }).selectOption("Compras");
+  await modal.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(modal).not.toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    action: "transaction",
+    kind: "card_purchase",
+    cardId: snapshot.cards[0].id,
+    amount: "123.45",
+    category: "Compras",
+    status: "settled",
+    installments: 1,
+  });
+  expect(sent[0]).not.toHaveProperty("accountId");
+  expect(sent[0]).not.toHaveProperty("destinationId");
 });

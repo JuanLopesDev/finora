@@ -58,8 +58,13 @@ export function CommandDialog({
   const kind = watch("kind");
   useEffect(() => {
     const el = dialog.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     el?.showModal();
-    return () => el?.close();
+    return () => {
+      el?.close();
+      document.body.style.overflow = previousOverflow;
+    };
   }, []);
   async function save(values: Record<string, string>) {
     const raw: Record<string, unknown> = {

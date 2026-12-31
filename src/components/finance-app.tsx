@@ -100,6 +100,9 @@ export function FinanceApp({
   const client = useQueryClient();
   const router = useRouter();
   const [view, setView] = useState<View>("home");
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [view]);
   const [month, setMonth] = useState(today().slice(0, 7));
   const [hidden, setHidden] = useState(false);
   const profile = useProfile(userId, mode === "live");
@@ -508,6 +511,14 @@ export function FinanceApp({
       </aside>
       <div className="main-shell">
         <header className="topbar">
+          <Link
+            href="/"
+            className="logo mobile-logo"
+            aria-label="Finora, início"
+          >
+            f<span>inora</span>
+            <i>●</i>
+          </Link>
           <div className="breadcrumb">
             Meu espaço <ChevronRight size={13} />
             <b>
@@ -557,8 +568,10 @@ export function FinanceApp({
             <div className="environment-banner">
               {mode === "demo" ? (
                 <>
-                  <span className="dot" />
-                  Demonstração · dados fictícios para conhecer a interface
+                  <span className="environment-description">
+                    <span className="dot" />
+                    Demonstração · dados fictícios para conhecer a interface
+                  </span>
                 </>
               ) : (
                 <>Configuração inicial · conecte o Supabase para começar</>
@@ -633,27 +646,30 @@ export function FinanceApp({
                 </p>
               </div>
               <div className="heading-actions">
-                <label className="month-filter">
-                  <span>
-                    {new Intl.DateTimeFormat("pt-BR", {
-                      month: "long",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    }).format(new Date(`${month}-01T12:00:00Z`))}
-                  </span>
-                  <CalendarDays size={15} />
-                  <input
-                    aria-label="Período"
-                    type="month"
-                    value={month}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        setMonth(e.target.value);
-                        setPage(1);
-                      }
-                    }}
-                  />
-                </label>
+                <div className="period-control">
+                  <span className="period-caption">Período</span>
+                  <label className="month-filter">
+                    <span>
+                      {new Intl.DateTimeFormat("pt-BR", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }).format(new Date(`${month}-01T12:00:00Z`))}
+                    </span>
+                    <CalendarDays size={15} />
+                    <input
+                      aria-label="Período"
+                      type="month"
+                      value={month}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setMonth(e.target.value);
+                          setPage(1);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
                 <Button onClick={() => open("transaction")}>
                   <Plus size={17} />
                   Nova transação
@@ -1265,6 +1281,24 @@ export function FinanceApp({
                 ))}
             </section>
           )}
+          {view === "more" && (
+            <section className="panel more-navigation">
+              <PanelTitle title="Navegar" subtitle="Todas as áreas do Finora" />
+              <nav className="settings-menu" aria-label="Todas as áreas">
+                {sections.map((s) => (
+                  <Button
+                    variant="ghost"
+                    key={s.id}
+                    onClick={() => setView(s.id)}
+                  >
+                    <s.icon size={18} />
+                    {s.name}
+                    <ChevronRight size={15} />
+                  </Button>
+                ))}
+              </nav>
+            </section>
+          )}
           {view === "more" && mode === "live" && (
             <ProfileSettings state={profile} email={email} logout={logout} />
           )}
@@ -1307,25 +1341,6 @@ export function FinanceApp({
                   Operações offline são pendências até serem validadas pelo
                   servidor. Conflitos são preservados para revisão.
                 </p>
-              </section>
-              <section className="panel">
-                <PanelTitle
-                  title="Navegar"
-                  subtitle="Todas as áreas do Finora"
-                />
-                <div className="settings-menu">
-                  {sections.map((s) => (
-                    <Button
-                      variant="ghost"
-                      key={s.id}
-                      onClick={() => setView(s.id)}
-                    >
-                      <s.icon size={18} />
-                      {s.name}
-                      <ChevronRight size={15} />
-                    </Button>
-                  ))}
-                </div>
               </section>
             </div>
           )}

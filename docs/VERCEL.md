@@ -1,5 +1,9 @@
 # Publicar o Finora na Vercel
 
+**Ambiente publicado:** [finora-three-pearl.vercel.app](https://finora-three-pearl.vercel.app) · [Demonstração](https://finora-three-pearl.vercel.app/demo)
+
+Os passos abaixo descrevem como configurar um novo ambiente ou manter o existente.
+
 ## O que você precisa
 - Conta GitHub com acesso a JuanLopesDev/finora
 - Conta Vercel no plano Hobby para uso pessoal e não comercial
@@ -37,7 +41,7 @@ Aplique as migrations:
 
     pnpm exec tsx --env-file=.env.local scripts/migrate.ts
 
-O executor aplica as três migrations versionadas em ordem e registra as aplicadas. Nunca substitua um banco existente de outro sistema. O build da Vercel não aplica migrations automaticamente.
+O executor aplica as migrations versionadas em ordem e registra as aplicadas. Nunca substitua um banco existente de outro sistema. O build da Vercel não aplica migrations automaticamente.
 
 ## 4. Publicar
 1. Entre em https://vercel.com/new com sua conta.
@@ -45,9 +49,9 @@ O executor aplica as três migrations versionadas em ordem e registra as aplicad
 3. Framework: Next.js. Root Directory: raiz do repositório (./).
 4. Node.js: 24.x. Install: pnpm install --frozen-lockfile. Build: pnpm build. Output Directory: padrão do Next.js; não use out.
 5. Adicione as três variáveis de Production antes do deploy.
-6. Publique e copie a URL HTTPS efetivamente retornada. Não há domínio publicado confirmado nesta documentação.
+6. Publique e copie a URL HTTPS efetivamente retornada. O domínio atual está indicado no início deste guia.
 
-É possível publicar sem variáveis para visualizar /demo, que é uma demonstração de leitura com dados fictícios. Isso não habilita banco, login ou gravações reais. Para demonstrar no celular, abra URL-RETORNADA/demo.
+É possível publicar sem variáveis para visualizar /demo, que é uma demonstração de leitura com dados fictícios. Isso não habilita banco, login ou gravações reais. Para demonstrar no celular, abra https://finora-three-pearl.vercel.app/demo.
 
 ## 5. Autenticação
 No Supabase Authentication/URL Configuration, configure Site URL para o domínio HTTPS publicado e registre os redirects exatos:

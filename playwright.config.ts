@@ -14,7 +14,9 @@ export default defineConfig({
       : {},
   },
   webServer: {
-    command: "pnpm dev --hostname 127.0.0.1",
+    command: process.env.FINORA_E2E_PRODUCTION
+      ? "pnpm start --hostname 127.0.0.1"
+      : "pnpm dev --hostname 127.0.0.1",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
@@ -24,6 +26,11 @@ export default defineConfig({
     {
       name: "mobile",
       use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" },
+    },
+    {
+      name: "mobile-webkit",
+      testMatch: "**/dialog.spec.ts",
+      use: { ...devices["iPhone 13"], launchOptions: {} },
     },
   ],
 });

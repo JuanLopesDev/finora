@@ -819,13 +819,20 @@ td:last-child {
   overflow-wrap: anywhere;
 }
 .command-dialog {
+  position: fixed;
+  top: calc(
+    var(--dialog-viewport-top, 0px) + var(--dialog-viewport-height, 100dvh) / 2
+  );
+  bottom: auto;
+  transform: translateY(-50%);
   border: 1px solid #e0e8e2;
   border-radius: 16px;
   padding: 25px;
   width: min(470px, calc(100% - 24px));
-  max-height: calc(100dvh - 32px);
-  margin: auto;
+  max-height: calc(var(--dialog-viewport-height, 100dvh) - 32px);
+  margin: 0 auto;
   overflow-y: auto;
+  scroll-padding-block: 72px 84px;
   overscroll-behavior: contain;
   box-shadow: 0 24px 80px #142d2530;
   background: var(--panel, #fff);
@@ -1461,7 +1468,8 @@ td:last-child {
     padding: 20px 16px;
     width: calc(100% - 24px);
     max-height: calc(
-      100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      var(--dialog-viewport-height, 100dvh) - 24px - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
     );
     border-radius: 20px;
   }
@@ -1908,14 +1916,16 @@ td:last-child {
   min-height: 44px;
 }
 .command-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  display: block;
 }
 .command-dialog .dialog-head {
-  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel, #fff);
+  padding-block: 4px 12px;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 .command-dialog .dialog-head > .button {
   min-width: 44px;
@@ -1923,20 +1933,12 @@ td:last-child {
   padding: 8px;
 }
 .command-dialog form {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-height: 0;
-  flex: 1;
+  display: block;
 }
 .dialog-fields {
   display: grid;
   gap: 14px;
-  overflow-y: auto;
-  min-height: 0;
   padding: 4px 4px 14px;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .dialog-fields label {
   font-size: 13px;
@@ -1959,7 +1961,10 @@ td:last-child {
   margin: 12px 0;
 }
 .dialog-footer {
-  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--panel, #fff);
   display: grid;
   gap: 10px;
   border-top: 1px solid var(--line, #dce5df);
@@ -2335,9 +2340,6 @@ td:last-child {
   }
   .command-dialog[open] {
     width: calc(100% - 24px);
-    max-height: calc(
-      100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-    );
     padding: 16px;
   }
 }

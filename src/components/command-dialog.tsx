@@ -70,10 +70,40 @@ export function CommandDialog({
   );
   useEffect(() => {
     const el = dialog.current;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const updateViewport = () => {
+      el?.style.setProperty(
+        "--dialog-viewport-height",
+        `${viewport?.height ?? window.innerHeight}px`,
+      );
+      el?.style.setProperty(
+        "--dialog-viewport-top",
+        `${viewport?.offsetTop ?? 0}px`,
+      );
+    };
+    const resize = () => {
+      updateViewport();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && el?.contains(focused)) {
+          focused.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      });
+    };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    updateViewport();
     el?.showModal();
+    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    window.addEventListener("resize", resize);
     return () => {
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("scroll", resize);
+      window.removeEventListener("resize", resize);
       el?.close();
       document.body.style.overflow = previousOverflow;
     };

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/providers";
+import { brand } from "@/lib/brand";
 import "./globals.css";
 export const metadata: Metadata = {
   title: "Finora • seu dinheiro com clareza",
@@ -12,7 +13,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#087f63",
+  themeColor: brand.green,
 };
 export default function RootLayout({
   children,

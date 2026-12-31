@@ -4,6 +4,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/brand-logo";
 function LoginForm() {
   const params = useSearchParams();
   const router = useRouter();
@@ -74,10 +75,7 @@ function LoginForm() {
   }
   return (
     <main className="auth-page">
-      <Link href="/" className="logo">
-        f<span>inora</span>
-        <i>●</i>
-      </Link>
+      <BrandLogo />
       <div className="auth-card">
         <p className="eyebrow">SEU DINHEIRO, COM CLAREZA</p>
         <h1>

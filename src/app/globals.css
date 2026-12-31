@@ -94,23 +94,19 @@ input[type="month"] {
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  font-weight: 800;
-  font-size: 35px;
-  letter-spacing: -2px;
-  color: #087f63;
-  line-height: 1;
+  width: 164px;
+  min-height: 44px;
+  max-width: 100%;
+  flex-shrink: 0;
+  color: #104b3b;
 }
-.logo > span {
-  font-weight: 750;
-  letter-spacing: -1.9px;
+.logo > .brand-lockup {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.logo > i {
-  font-style: normal;
-  font-size: 10px;
-  align-self: flex-end;
-  margin: 0 0 6px 4px;
-  color: #95ba7e;
+.dark .logo {
+  color: #f6f3e9;
 }
 .sidebar .logo {
   margin-left: 13px;
@@ -1156,7 +1152,7 @@ td:last-child {
   }
   .mobile-logo {
     display: inline-flex;
-    font-size: 29px;
+    width: 128px;
   }
   .breadcrumb {
     display: none;

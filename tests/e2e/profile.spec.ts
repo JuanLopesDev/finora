@@ -47,6 +47,11 @@ test("perfil: nome, tema, recorte, exclusão e persistência da UI", async ({
   await expect(
     page.getByRole("heading", { name: "Meu perfil e personalização" }),
   ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Todas as áreas", exact: true })
+      .getByRole("button", { name: "Minhas contas", exact: true }),
+  ).toBeVisible();
   await page.getByLabel("Nome", { exact: true }).fill("Juan Silverio");
   await page.getByRole("button", { name: "Salvar dados pessoais" }).click();
   await expect(

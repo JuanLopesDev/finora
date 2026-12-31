@@ -2,9 +2,9 @@
 
 ## Gate atual
 
-**Aguardando configuração real do Supabase para validar a etapa de autenticação/onboarding.** Não foram fornecidos URL do projeto, chave publishable ou DATABASE_URL. O núcleo e a interface avançaram além dessa etapa usando PostgreSQL isolado para testes. Não se considera o produto inteiro concluído.
+**Ambiente publicado:** [Finora](https://finora-three-pearl.vercel.app) e [demonstração](https://finora-three-pearl.vercel.app/demo). As tabelas e políticas de perfil foram aplicadas no Supabase configurado, conforme [PROFILE.md](PROFILE.md). A validação autenticada de e-mail, senha, Storage remoto e fluxos financeiros completos ainda está pendente. O produto segue em desenvolvimento.
 
-## Atualização após criação do repositório
+## Histórico: atualização após criação do repositório
 
 - Repositório privado `JuanLopesDev/finora` criado; CI da versão inicial aprovada no GitHub
 - Edição de nome/tipo e arquivamento de contas pela interface, com versão e auditoria
@@ -67,3 +67,14 @@ O Chromium padrão não pôde ser baixado por bloqueio de rede. Os testes foram 
 ## Perfil e personalização
 
 Adicionados perfil por proprietário, avatar com recorte e URLs privadas, persistência do tema e avisos de sucesso, edição de e-mail/senha via Supabase e solicitação persistente de exclusão. Fotos não exigem `service_role`. Migração `0004_profiles.sql` e configuração `supabase/avatars.sql` são necessárias. Não há processamento automático da exclusão nem notificações push/e-mail financeiro. Verificações e limites: `docs/PROFILE.md`.
+
+## Responsividade web e celular
+
+- Grades adaptáveis de 320 a 1440 px, sem ocultar receitas, despesas ou resultado do período
+- Cabeçalho compacto, navegação inferior com áreas de toque maiores e acesso a todas as áreas também no modo autenticado
+- Filtro identificado como Período; ação de nova transação separada no celular
+- Formulários centralizados, com rolagem interna e bloqueio da página de fundo
+- Ajustes em filtros, listas, cartões, perfil, login e cadastro; safe areas e tema escuro preservados
+- Regressões cobrem seis larguras, navegação, ausência de overflow, máscara, centralização e alcance do botão Salvar; login/cadastro em tela estreita e horizontal
+- Verificações locais: lint, TypeScript, 82 testes Vitest, 12 E2E de interface/moeda, 2 E2E de perfil com APIs interceptadas e build aprovados
+- Validação em navegador Chromium com larguras de celular; não substitui teste em Safari/iPhone físico

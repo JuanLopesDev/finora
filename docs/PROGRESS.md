@@ -78,3 +78,12 @@ Adicionados perfil por proprietário, avatar com recorte e URLs privadas, persis
 - Regressões cobrem seis larguras, navegação, ausência de overflow, máscara, centralização e alcance do botão Salvar; login/cadastro em tela estreita e horizontal
 - Verificações locais: lint, TypeScript, 82 testes Vitest, 12 E2E de interface/moeda, 2 E2E de perfil com APIs interceptadas e build aprovados
 - Validação em navegador Chromium com larguras de celular; não substitui teste em Safari/iPhone físico
+
+## Formulário de movimentações no celular
+
+- Janela com rolagem própria, sem depender da altura de formulários flex aninhados; cabeçalho e botão Salvar permanecem acessíveis
+- Altura e posição acompanham `visualViewport`, com ajuste do campo em foco quando a área disponível muda
+- Regressões cobrem telas estreitas, horizontal, redução de altura, deslocamento do viewport visual, máscara de moeda, fechamento e desbloqueio da página
+- CI inclui WebKit e executa a suíte principal sobre o build de produção, evitando recargas do servidor de desenvolvimento durante os testes; os cenários com APIs interceptadas continuam na fixture de perfil
+- Verificações locais: lint, TypeScript, 82 testes Vitest, 41 testes de interface no build de produção, 6 testes da fixture de perfil e build aprovados
+- Os testes incluem Chromium e WebKit emulados; a abertura do teclado em um iPhone físico continua pendente

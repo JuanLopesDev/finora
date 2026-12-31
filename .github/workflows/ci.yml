@@ -18,10 +18,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - run: node scripts/test-profile.mjs
+      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm build
+      - run: pnpm test:e2e
+        env:
+          FINORA_E2E_PRODUCTION: "1"
+      - run: node scripts/test-profile.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

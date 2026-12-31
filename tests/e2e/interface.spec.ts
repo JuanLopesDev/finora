@@ -1,14 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { navigate } from "./support/navigation";
 test("demonstração explícita, navegação, formulário e privacidade", async ({
   page,
 }) => {
   await page.goto("/demo");
   await expect(
-    page.getByRole("heading", { name: "Um olhar para suas finanças." }),
+    page.getByRole("heading", { name: "Visão geral" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Demonstração · dados fictícios para conhecer a interface"),
-  ).toBeVisible();
+  await expect(page.getByText("Demonstração · dados fictícios")).toBeVisible();
   await expect(page.getByText("R$ 12.972,40")).toBeVisible();
   if (process.env.FINORA_PREVIEW_DIR) {
     await page.waitForTimeout(500);
@@ -69,20 +68,7 @@ test("formulário aceita reais com vírgula e edição carrega a conta correta",
   page,
 }) => {
   await page.goto("/demo");
-  const mobile = await page
-    .getByRole("navigation", { name: "Navegação mobile" })
-    .isVisible();
-  if (mobile) {
-    await page
-      .getByRole("navigation", { name: "Navegação mobile" })
-      .getByRole("button", { name: "Mais", exact: true })
-      .click();
-  }
-  await page
-    .getByRole("button", { name: "Minhas contas", exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await navigate(page, "Minhas contas");
   await page
     .getByRole("button", { name: "Editar conta", exact: true })
     .first()

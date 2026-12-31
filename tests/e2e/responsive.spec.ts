@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigate, toggleDemoTheme } from "./support/navigation";
 
 async function fitsScreen(page: Page) {
   expect(
@@ -6,22 +7,6 @@ async function fitsScreen(page: Page) {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-}
-
-async function navigate(page: Page, name: string) {
-  const mobile = page.getByRole("navigation", { name: "Navegação mobile" });
-  if (await mobile.isVisible()) {
-    await mobile.getByRole("button", { name: "Mais", exact: true }).click();
-    await page
-      .getByRole("navigation", { name: "Todas as áreas", exact: true })
-      .getByRole("button", { name, exact: true })
-      .click();
-  } else {
-    await page
-      .getByRole("navigation", { name: "Menu principal" })
-      .getByRole("button", { name, exact: true })
-      .click();
-  }
 }
 
 for (const width of [320, 390, 600, 768, 1024, 1440]) {
@@ -38,7 +23,7 @@ for (const width of [320, 390, 600, 768, 1024, 1440]) {
     for (const metric of await page.locator(".metric").all()) {
       await expect(metric).toBeVisible();
     }
-    await expect(page.getByText("Período", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Período", { exact: true })).toBeVisible();
     await fitsScreen(page);
     // Check content widths, not just body overflow hidden by a container.
     for (const card of await page.locator(".metrics > article").all()) {
@@ -52,7 +37,7 @@ for (const width of [320, 390, 600, 768, 1024, 1440]) {
       "Cartões",
       "Planejamento",
       "Relatórios",
-      "Calendário",
+      "Agenda",
     ]) {
       await navigate(page, section);
       await expect(
@@ -83,9 +68,6 @@ for (const width of [320, 390, 600, 768, 1024, 1440]) {
     await expect(dialog.getByLabel("Valor (R$)", { exact: true })).toHaveValue(
       "R$ 1.234,56",
     );
-    await dialog
-      .getByRole("button", { name: "Salvar", exact: true })
-      .scrollIntoViewIfNeeded();
     await expect(
       dialog.getByRole("button", { name: "Salvar", exact: true }),
     ).toBeInViewport();
@@ -96,18 +78,14 @@ for (const width of [320, 390, 600, 768, 1024, 1440]) {
         .evaluate((el) => getComputedStyle(el).overflow),
     ).not.toBe("hidden");
     await fitsScreen(page);
-    await page
-      .getByRole("button", { name: "Alternar tema", exact: true })
-      .click();
+    await toggleDemoTheme(page);
     await expect(page.locator(".finora")).toHaveClass("finora dark");
     await fitsScreen(page);
     await page.screenshot({
       path: `/tmp/finora-responsive-dark-${width}.png`,
       fullPage: true,
     });
-    await page
-      .getByRole("button", { name: "Alternar tema", exact: true })
-      .click();
+    await toggleDemoTheme(page);
     await page.screenshot({
       path: `/tmp/finora-responsive-${width}.png`,
       fullPage: true,

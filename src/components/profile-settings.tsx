@@ -193,11 +193,7 @@ export function ProfileSettings({
   return (
     <div className="profile-settings">
       <header className="profile-heading">
-        <p className="eyebrow">SEU ESPAÇO</p>
-        <h1>Meu perfil e personalização</h1>
-        <p className="muted">
-          Suas informações e preferências, em todos os dispositivos.
-        </p>
+        <h1>Meu perfil</h1>
       </header>
       <p
         className={failed ? "notice" : "profile-feedback"}
@@ -350,7 +346,6 @@ export function ProfileSettings({
             Push e lembretes por e-mail ainda não estão disponíveis.
           </p>
           <h2>Conta</h2>
-          <p className="muted">Você está conectado como {email}.</p>
           <Button
             variant="outline"
             disabled={busy}
@@ -411,8 +406,8 @@ export function ProfileSettings({
             </>
           )}
         </section>
-        <section className="panel">
-          <h2>Alterar e-mail</h2>
+        <details className="panel profile-disclosure">
+          <summary>Alterar e-mail</summary>
           <p className="muted">
             Atual: {email}. Confirme sua senha e siga os links enviados pelo
             Supabase para concluir a troca.
@@ -440,9 +435,9 @@ export function ProfileSettings({
             </label>
             <Button disabled={busy}>Solicitar alteração de e-mail</Button>
           </form>
-        </section>
-        <section className="panel">
-          <h2>Alterar senha</h2>
+        </details>
+        <details className="panel profile-disclosure">
+          <summary>Alterar senha</summary>
           <form onSubmit={(e) => void security(e, "password")}>
             <label>
               Senha atual
@@ -510,7 +505,7 @@ export function ProfileSettings({
           <p>
             <a href="/login?mode=reset">Esqueci minha senha</a>
           </p>
-        </section>
+        </details>
       </div>
     </div>
   );

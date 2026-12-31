@@ -1,16 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function navigate(page: Page, name: string) {
-  const mobile = page.getByRole("navigation", { name: "Navegação mobile" });
-  if (await mobile.isVisible()) {
-    await mobile.getByRole("button", { name: "Mais", exact: true }).click();
-  }
-  await page
-    .getByRole("button", { name, exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
-}
+import { expect, test } from "@playwright/test";
+import { navigate } from "./support/navigation";
 
 test("digitação, edição, exclusão, colagem e envio preservam os reais", async ({
   page,

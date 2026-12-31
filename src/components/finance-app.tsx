@@ -40,6 +40,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ProfileSettings } from "./profile-settings";
+import { BrandLogo } from "./brand-logo";
 import { useProfile } from "./use-profile";
 import { initials } from "@/modules/profile/contracts";
 import { Button } from "./ui/button";
@@ -472,10 +473,7 @@ export function FinanceApp({
         Pular para conteúdo
       </a>
       <aside className="sidebar">
-        <Link href="/" className="logo">
-          f<span>inora</span>
-          <i>●</i>
-        </Link>
+        <BrandLogo />
         <p className="nav-caption">SEU DIA A DIA</p>
         <nav aria-label="Menu principal">
           {sections.map((s) => (
@@ -511,14 +509,7 @@ export function FinanceApp({
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <Link
-            href="/"
-            className="logo mobile-logo"
-            aria-label="Finora, início"
-          >
-            f<span>inora</span>
-            <i>●</i>
-          </Link>
+          <BrandLogo className="mobile-logo" />
           <div className="breadcrumb">
             Meu espaço <ChevronRight size={13} />
             <b>
